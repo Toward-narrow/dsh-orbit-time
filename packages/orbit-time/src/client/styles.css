@@ -3,6 +3,26 @@
    provides one, and falls back to a self-contained palette otherwise, so the
    panel reads correctly in both light and dark themes. */
 
+/* Theme tokens and typography ONLY.
+   
+   `.ot-root` is carried by every root this plugin draws, including the ones that
+   are *not* a page of their own: the reminder layer and the floating cards live
+   in the harness's `shell.overlay` layer. Those roots need the tokens and the
+   font; they must not need — or receive — the panel's own surface.
+   
+   This distinction is the whole of one bug: `.ot-root` used to also set
+   `height: 100%` and `background: var(--ot-bg)`. The reminder layer is
+   `position: fixed; inset: 0`, so every reminder painted the app's *base
+   background* over the entire window: the conversation, the sidebar and the
+   settings page vanished behind a blank sheet until the card timed out, and the
+   only thing left on screen was the card itself (plus the floating mini card,
+   which sat at a lower z-index and was painted over). In the dark theme the sheet
+   was the same colour as the app, which is why it only ever showed up on a light
+   theme. A prompt may cover its own corner of the screen; it may not cover the
+   app it belongs to.
+   
+   So: tokens and type here, the column-filling surface in `.ot-panel` below, and
+   every overlay root keeps its own explicit background, size and stacking. */
 .ot-root {
   --ot-accent: var(--dsw-alias-brand-primary, #4d8dff);
   --ot-accent-2: #a970ff;
@@ -23,17 +43,23 @@
   --ot-radius: 14px;
   --ot-radius-sm: 10px;
 
+  color: var(--ot-text);
+  font-family: "Segoe UI Variable Text", "Segoe UI", "Microsoft YaHei UI", system-ui, -apple-system, sans-serif;
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+/* The panel surface: a page that owns the column the harness gives it, and the
+   only root that paints the app background. The dashboard and the settings view
+   carry it; the overlay roots deliberately do not. */
+.ot-panel {
   position: relative;
   display: flex;
   flex-direction: column;
   height: 100%;
   min-height: 0;
   overflow: hidden;
-  color: var(--ot-text);
   background: var(--ot-bg);
-  font-family: "Segoe UI Variable Text", "Segoe UI", "Microsoft YaHei UI", system-ui, -apple-system, sans-serif;
-  font-size: 13px;
-  line-height: 1.5;
 }
 
 .ot-root *,
@@ -326,10 +352,17 @@
 /* -------------------------------------------------------------- crash card */
 
 /* Shown in place of a surface whose render threw. Deliberately loud: the
-   alternative is a blank window and a console nobody opens. */
+   alternative is a blank window and a console nobody opens.
+
+   It fills the slot it replaces without painting one: `min-height` (not
+   `height`) keeps it centred in a column that has a height, and collapses to its
+   own content in the overlay layer, whose wrapper is an auto-height box. A crash
+   card is a card; it is not allowed to blank the app either. */
 .ot-crash {
+  position: relative;
   display: grid;
   place-items: center;
+  min-height: 100%;
   padding: 24px;
 }
 
@@ -2415,11 +2448,17 @@
    `bottom` looked equivalent and is not: if anything between the overlay layer
    and the document establishes a containing block for `position: fixed` (a
    transform, a filter, `contain`, a zoomed ancestor), `bottom` is measured
-   against *that* box. The cards then land wherever that box ends â€” in the app
+   against *that* box. The cards then land wherever that box ends — in the app
    this put an import confirmation under the window's caption buttons, clipped by
    the title bar. With `inset: 0` the stack can only ever be as large as that
    containing block, so its cards stay inside it whatever it turns out to be, and
-   a stack of several notices can never run off the top: it scrolls instead. */
+   a stack of several notices can never run off the top: it scrolls instead.
+
+   What this layer must never do is paint, fill, or layer anything of its own:
+   it is an invisible frame 18 px inside the viewport whose only visible children
+   are the cards. `background: none` is restated here on purpose — see the note on
+   `.ot-root`, where an inherited `background: var(--ot-bg)` turned this frame
+   into a full-window sheet every time a reminder appeared. */
 .ot-notices {
   position: fixed;
   inset: 0;
@@ -2431,6 +2470,7 @@
   gap: 9px;
   padding: 18px;
   overflow: hidden;
+  background: none;
   pointer-events: none;
 }
 

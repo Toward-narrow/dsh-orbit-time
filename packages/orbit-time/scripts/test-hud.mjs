@@ -457,15 +457,80 @@ for (const startMode of ['pill', 'mini']) {
   await check(`the ${startMode} state keeps the designed window size`, () => {
     if (sizeReport === null) throw new Error(`no report was written:\n${sizeLog.trim()}`)
     if (sizeReport.state !== startMode) throw new Error(`the widget came up as ${sizeReport.state}`)
-    // Designed at 232x64 for the pill and 64x64 for the minimal state, doubled by
+    // Designed at 288x64 for the pill and 64x64 for the minimal state, doubled by
     // this display's 200% scale.
-    const wanted = startMode === 'mini' ? '128x128' : '464x128'
+    const wanted = startMode === 'mini' ? '128x128' : '576x128'
     if (sizeReport.expectedSize !== wanted) {
       throw new Error(`the window is ${sizeReport.expectedSize}, designed as ${wanted}:\n${sizeLog.trim()}`)
     }
     return sizeReport.expectedSize
   })
 }
+
+// ------------------------------------------------------------------ clock face
+//
+// The capsule used to draw the pomodoro's remaining time and nothing else, so
+// with no focus session running it showed `00:00` indefinitely — including while
+// a scheduled row was in progress. The host now publishes a clock face (see
+// `clockFaceOf`) and the widget lays it out: the number, and the word that says
+// what the number counts. Both halves are asserted here, because a number whose
+// caption silently dropped is exactly the bug being fixed.
+
+for (const face of [
+  { key: 'event-end', mode: 'event-end', text: '42:10', caption: '后结束', current: '写报账材料' },
+  { key: 'event-elapsed', mode: 'event-elapsed', text: '42:10', caption: '已进行', current: '写报账材料' },
+  { key: 'next', mode: 'next', text: '2:14', caption: '后开始', current: '' },
+]) {
+  rmSync(logPath, { force: true })
+  rmSync(modePath, { force: true })
+  writeState({
+    phase: 'idle',
+    running: false,
+    remainingSeconds: 0,
+    totalSeconds: 0,
+    subject: '',
+    currentTitle: face.current,
+    nextTitle: '学院交流',
+    clock: {
+      mode: face.mode,
+      caption: face.caption,
+      text: face.text,
+      seconds: 2530,
+      totalSeconds: 0,
+      progress: 0.68,
+      running: false,
+      direction: 'down',
+    },
+  })
+  await runWidget(['-statePath', statePath, '-port', '0', '-logPath', logPath, '-mode', 'pill', '-drag', '0,0'], 20_000)
+  const faceLog = existsSync(logPath) ? readFileSync(logPath, 'utf8') : ''
+  await check(`the capsule draws the ${face.key} countdown with its meaning`, () => {
+    const line = faceLog.split(/\r?\n/).find((row) => row.includes('clock face mode='))
+    if (line === undefined) throw new Error(`the widget never logged a clock face:\n${faceLog.trim()}`)
+    if (!line.includes(`mode=[${face.mode}]`)) throw new Error(`it drew ${line}`)
+    if (!line.includes(`text=[${face.text}]`)) throw new Error(`the number is missing: ${line}`)
+    if (!line.includes(`caption=[${face.caption}]`)) throw new Error(`the caption is missing: ${line}`)
+    // Inline is the good case: the word sits beside the number. `false` means it
+    // fell back to the badge slot — still readable, but it is the layout this
+    // test exists to keep from regressing silently.
+    if (!line.includes('inline=[True]')) throw new Error(`the caption had nowhere to go: ${line}`)
+    return `${face.text} ${face.caption}`
+  })
+}
+
+// A pomodoro still owns the number: its colon blinks and the digits are its own.
+rmSync(logPath, { force: true })
+rmSync(modePath, { force: true })
+writeState({ remainingSeconds: 18 * 60 + 24, subject: '复习傅里叶级数', currentTitle: '' })
+await runWidget(['-statePath', statePath, '-port', '0', '-logPath', logPath, '-mode', 'pill', '-drag', '0,0'], 20_000)
+const timerLog = existsSync(logPath) ? readFileSync(logPath, 'utf8') : ''
+await check('a running pomodoro still owns the big number', () => {
+  const line = timerLog.split(/\r?\n/).find((row) => row.includes('clock face mode='))
+  if (line === undefined) throw new Error(`the widget never logged a clock face:\n${timerLog.trim()}`)
+  if (!line.includes('mode=[timer]')) throw new Error(`a legacy state drew ${line}`)
+  if (!line.includes('caption=[]')) throw new Error('a pomodoro grew a caption it does not have')
+  return 'timer'
+})
 
 // ------------------------------------------------------------------ drag
 //

@@ -304,7 +304,7 @@ function Dashboard() {
   if (snapshot === null) {
     return h(
       'div',
-      { className: 'ot-root' },
+      { className: 'ot-root ot-panel' },
       h('div', { className: 'ot-aurora' }),
       h(
         'div',
@@ -326,7 +326,7 @@ function Dashboard() {
 
   return h(
     'div',
-    { className: 'ot-root' },
+    { className: 'ot-root ot-panel' },
     h('div', { className: 'ot-aurora' }),
     h(
       'header',
@@ -647,6 +647,14 @@ function FloatingWidget() {
 
   var timer = store.store.currentTimer(now)
   var next = snapshot.nextEvent
+  /**
+   * The big number, as the host decided it.
+   *
+   * `null` against an older host that does not publish it: the card then falls
+   * back to the pomodoro clock exactly as it used to, so a page reloaded before
+   * the host half is restarted still renders.
+   */
+  var clockFace = snapshot.clock && typeof snapshot.clock === 'object' ? snapshot.clock : null
   // Kept apart so a class in progress no longer blanks out the appointment after
   // it. `upcoming` starts from the next row's own position, not from "anything
   // not past", so the two lanes cannot list the same thing twice.
@@ -757,18 +765,27 @@ function FloatingWidget() {
       ? h(
           'div',
           { style: { display: 'grid', placeItems: 'center' } },
+          /**
+           * The ring carries the same clock face as the desktop widget.
+           *
+           * It used to show the pomodoro's own remaining time unconditionally, so
+           * with no focus session running this card sat on `00:00` beside a live
+           * schedule — the same defect the floating capsule had. `snapshot.clock`
+           * is the host's single answer to "what should the big number be", and
+           * both surfaces read it.
+           */
           ui.ring({
             size: 138,
             stroke: 9,
             className: 'ot-ring',
-            progress: timer.progress,
+            progress: clockFace ? clockFace.progress : timer.progress,
             running: timer.running,
             break: timer.phase === 'short' || timer.phase === 'long',
             gradientId: 'ot-widget-gradient',
-            label: '计时 ' + util.formatClock(timer.remainingMs),
+            label: (clockFace ? clockFace.caption || '' : '计时 ') + (clockFace && clockFace.text ? clockFace.text : util.formatClock(timer.remainingMs)),
             children: [
-              h('div', { className: 'ot-ring-time ot-float-time', key: 't' }, util.formatClock(timer.remainingMs)),
-              h('div', { className: 'ot-ring-phase', key: 'p' }, timer.phase === 'focus' ? '专注' : timer.phase === 'idle' ? '待机' : '休息'),
+              h('div', { className: 'ot-ring-time ot-float-time', key: 't' }, clockFace && clockFace.text ? clockFace.text : util.formatClock(timer.remainingMs)),
+              h('div', { className: 'ot-ring-phase', key: 'p' }, clockFace ? clockFace.caption : timer.phase === 'focus' ? '专注' : timer.phase === 'idle' ? '待机' : '休息'),
             ],
           }),
           h(

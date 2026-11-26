@@ -1165,6 +1165,69 @@ await check('an unknown HUD action is refused instead of starting the widget', a
   return refused.error
 })
 
+// ------------------------------------------------------------------ the clock face
+//
+// "00:00 forever" was the complaint: the capsule drew the pomodoro's remaining
+// time and nothing else, so with no focus session running it showed a number that
+// meant "not running" dressed up as information. `clockFaceOf` decides what that
+// number should be, and every branch is a different answer.
+
+await check('the clock face says what it counts, not just how much', async () => {
+  const face = (await api('/snapshot')).clock
+  if (face === undefined || face === null) throw new Error('the snapshot carries no clock face')
+  for (const key of ['mode', 'text', 'caption', 'progress', 'direction']) {
+    if (face[key] === undefined) throw new Error(`the clock face is missing ${key}`)
+  }
+  // The bug: whatever the state, the widget was handed the pomodoro's `00:00`.
+  if (face.mode !== 'timer' && face.text === '00:00') {
+    throw new Error('a schedule state still reports the old meaningless 00:00')
+  }
+  if (!['timer', 'event-end', 'event-elapsed', 'next', 'idle'].includes(face.mode)) {
+    throw new Error(`unknown clock mode ${face.mode}`)
+  }
+  return `${face.mode} · ${face.text || '(widget formats)'} ${face.caption}`
+})
+
+await check('the clock face and the schedule agree about what is happening', async () => {
+  // The face is derived from the same two answers the panel draws, so these have
+  // to match: a widget saying "后开始 2:14" while the panel says a row is in
+  // progress is the kind of split-brain that made the number untrustworthy.
+  const cases = []
+  const pomodoro = await post('/timer', { action: 'start', phase: 'focus', subject: '写报账材料' })
+  if (pomodoro.timer.running !== true) throw new Error('the timer did not start')
+  const whileFocus = (await api('/snapshot')).clock
+  if (whileFocus.mode !== 'timer') throw new Error(`a running pomodoro lost the clock: ${whileFocus.mode}`)
+  if (whileFocus.direction !== 'down') throw new Error(`timer direction=${whileFocus.direction}`)
+  if (!(whileFocus.totalSeconds > 0)) throw new Error('a pomodoro face with no total to count from')
+  cases.push('timer')
+
+  await post('/timer', { action: 'reset' })
+  for (const snapshot of [await api('/snapshot'), await api('/snapshot?day=' + todayKey)]) {
+    const clock = snapshot.clock
+    const current = snapshot.currentEvent
+    const next = snapshot.nextEvent
+    if (current !== null) {
+      if (clock.mode !== 'event-end' && clock.mode !== 'event-elapsed') {
+        throw new Error(`a row is in progress but the clock says ${clock.mode}`)
+      }
+      if (clock.caption !== (clock.mode === 'event-end' ? '后结束' : '已进行')) {
+        throw new Error(`${clock.mode} was captioned ${clock.caption}`)
+      }
+      cases.push(clock.mode)
+      continue
+    }
+    if (next !== null) {
+      if (clock.mode !== 'next') throw new Error(`nothing is running but the clock says ${clock.mode}`)
+      if (!['后开始', '后截止'].includes(clock.caption)) throw new Error(`next was captioned ${clock.caption}`)
+      cases.push('next')
+      continue
+    }
+    if (clock.mode !== 'idle') throw new Error(`an empty day drew ${clock.mode}`)
+    cases.push('idle')
+  }
+  return [...new Set(cases)].join(' / ')
+})
+
 // ------------------------------------------------------------------ boot: HUD autostart
 
 // The boot timer is what launches the floating window in the real host. Run it
@@ -1402,20 +1465,71 @@ if (fast) {
     return 'offset=1, stable across subsequent scans'
   })
 
-  await check('the reminder is actionable and labelled for its rung', () => {
+  await check('the reminder says the time that is actually left', () => {
     if (reminderEntry === null) throw new Error('no reminder to inspect')
     if (!Array.isArray(reminderEntry.actions) || !reminderEntry.actions.includes('snooze')) {
       throw new Error(`actions=${JSON.stringify(reminderEntry.actions)}`)
     }
     if (!reminderEntry.title.includes('临近事件')) throw new Error(`title=${reminderEntry.title}`)
-    // The ladder is [2, 1, 0] for this run, and which rung is due first depends on
-    // where the clock sits inside the minute. The property under test is that the
-    // title names the rung it belongs to, whatever that rung is.
-    const rungs = [2, 1, 0]
-    const named = rungs.some((offset) => reminderEntry.title.includes(offset === 0 ? '现在开始' : `${offset} 分钟`))
-    if (!named) throw new Error(`no rung label in ${reminderEntry.title} (expected one of ${rungs.join('/')})`)
+    // The card's claim is decided by the clock at delivery, not by the rung's
+    // nominal offset. It used to be the other way round: any rung delivered inside
+    // its catch-up window was relabelled "现在开始", so a "5 分钟前" rung announced
+    // the event as starting — and, because editing an event clears its ladder, one
+    // edit could put two "现在开始" cards on screen 26 seconds apart.
+    const startMs = new Date(`${reminderEntry.meta.date}T${reminderEntry.meta.start}:00`).getTime()
+    const left = (startMs - Date.parse(reminderEntry.at)) / 60_000
+    const claimed = /还有 (\d+) 分钟/.exec(reminderEntry.title) ?? /(\d+) 分钟后开始/.exec(reminderEntry.title)
+    if (claimed !== null) {
+      const said = Number(claimed[1])
+      if (Math.abs(said - left) > 1) {
+        throw new Error(`the title claims ${said} min but ${left.toFixed(1)} were left: ${reminderEntry.title}`)
+      }
+    } else if (reminderEntry.title.includes('现在开始')) {
+      if (left > 1) throw new Error(`said 现在开始 with ${left.toFixed(1)} min still to go: ${reminderEntry.title}`)
+    } else {
+      throw new Error(`the title makes no time claim: ${reminderEntry.title}`)
+    }
     if (reminderEntry.level !== 'urgent') throw new Error(`level=${reminderEntry.level}`)
-    return reminderEntry.title
+    return `${reminderEntry.title} (left ${left.toFixed(1)} min)`
+  })
+
+  await check('a snooze absorbs the rung that is due with it instead of stacking a card', async () => {
+    // The duplicate the user reported: "稍后提醒" and "现在开始" one second apart
+    // for one event, because the snooze hold had covered the start rung's window
+    // and the scan right after the snooze delivered that rung. A snooze that comes
+    // due now consumes whatever the ladder has due at that moment, so the ledger —
+    // not a race — is what the next scan reads.
+    const target = new Date(Date.now() + 100_000)
+    const probe = (
+      await post('/events', {
+        action: 'add',
+        event: { title: '重复探针', date: dayKeyOf(target), start: hhmm(target), person: '张三' },
+      })
+    ).event
+    // A 1-second snooze lands inside the start rung's window, which is exactly
+    // where the two cards used to collide.
+    await post('/events', { action: 'snooze', id: probe.id, minutes: 0.02 })
+
+    let snoozed = false
+    const hip = Date.now() + 15_000
+    while (Date.now() < hip) {
+      await new Promise((done) => setTimeout(done, 400))
+      const list = (await api('/feed')).feed
+      if (list.some((entry) => entry.kind === 'reminder' && entry.eventId === probe.id && entry.title.includes('稍后提醒'))) {
+        snoozed = true
+        break
+      }
+    }
+    const debug = await api('/debug')
+    await post('/events', { action: 'remove', id: probe.id })
+    if (!snoozed) throw new Error('the snooze never fired')
+    const keys = new Set((debug.reminders?.firedRecent ?? []).map((entry) => entry.key))
+    if (!keys.has(`${probe.id}:snooze`)) throw new Error('the snooze is not in the ladder ledger')
+    // Consumed, not merely not-yet-due: the key is set, so no card can follow it.
+    if (!keys.has(`${probe.id}:0`)) {
+      throw new Error(`the start rung was left armed; it will stack on the snooze (keys: ${[...keys].slice(0, 10).join(', ')})`)
+    }
+    return 'snooze consumed the start rung'
   })
 
   await check('the far-away event did not fire a rung early', async () => {

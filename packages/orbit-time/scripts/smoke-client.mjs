@@ -184,6 +184,44 @@ function checkStylesLater() {
     if (!css.includes('.ot-root')) throw new Error('css missing .ot-root')
     return `${(Buffer.byteLength(css, 'utf8') / 1024).toFixed(1)} kB css`
   })
+
+  /**
+   * The split that keeps a prompt from becoming a full-window sheet.
+   *
+   * `.ot-root` is carried by every root this plugin draws — the panel, and also the
+   * reminder layer and the floating cards, which live in the harness overlay. It
+   * used to set `height: 100%` and `background: var(--ot-bg)` as well, and the
+   * reminder layer is `position: fixed; inset: 0`: every reminder therefore
+   * painted the app's base colour across the whole window, and the conversation,
+   * the sidebar and the settings page disappeared behind a blank sheet until the
+   * card timed out. Only `.ot-panel` may own the surface; `.ot-root` is tokens and
+   * type.
+   */
+  check('only a panel owns the surface an overlay root could inherit', () => {
+    const css = styleTags.map((tag) => tag.textContent).join('')
+    const blockOf = (selector) => {
+      const at = css.indexOf(`\n${selector} {`)
+      if (at === -1) throw new Error(`css missing ${selector}`)
+      return css.slice(at, css.indexOf('}', at))
+    }
+    const root = blockOf('.ot-root')
+    for (const property of ['background', 'height', 'position', 'display', 'overflow']) {
+      if (new RegExp(`(^|[\\s;{])${property}\\s*:`, 'm').test(root)) {
+        throw new Error(`.ot-root declares ${property}; an overlay root inherits it and paints over the app`)
+      }
+    }
+    const panel = blockOf('.ot-panel')
+    for (const property of ['background', 'height']) {
+      if (!new RegExp(`(^|[\\s;{])${property}\\s*:`).test(panel)) {
+        throw new Error(`.ot-panel lost ${property}; the panel would have no surface`)
+      }
+    }
+    // The layer itself must not reintroduce one either.
+    if (!/background:\s*none/.test(blockOf('.ot-notices'))) {
+      throw new Error('.ot-notices must state that it paints nothing')
+    }
+    return '.ot-root = tokens + type, .ot-panel = surface, .ot-notices = none'
+  })
 }
 
 // ------------------------------------------------------------------ slot wiring
@@ -432,6 +470,12 @@ const snapshot = {
    */
   currentEvent: openEvent,
   nextEvent,
+  /**
+   * The host's answer for "what should the big number be". The fixture has an
+   * open-ended row in progress, so the face is the elapsed clock — the one that
+   * used to read `00:00` because it was really the idle pomodoro.
+   */
+  clock: { mode: 'event-elapsed', caption: '已进行', text: '40:00', seconds: 2400, totalSeconds: 0, progress: 0, running: false, direction: 'up' },
   upcoming: [nextEvent, event({ id: 'b' }), dueEvent],
   week: [
     { dayKey: '2026-02-28', label: '周六', dayOfMonth: 28, isToday: false, count: 0, firstStart: '', titles: [] },
@@ -648,6 +692,30 @@ render('Notices', h(app.Notices))
 render('FloatingWidget', h(app.FloatingWidget))
 render('SettingsView', h(app.SettingsView, { store: realStore, snapshot }))
 render('OrbitGlyph', h(app.OrbitGlyph, { size: 18 }))
+
+/**
+ * The same split, seen from the markup side.
+ *
+ * A root mounted in `shell.overlay` must be a token carrier only. If it also
+ * carries `ot-panel` it claims the column's height and repaints the app
+ * background, which is the sheet the CSS check above exists to prevent — this one
+ * catches a component that picks the surface class back up.
+ */
+check('overlay roots carry tokens, never the panel surface', () => {
+  const roots = [
+    ['notices', renderToStaticMarkup(h(app.Notices))],
+    ['floating widget', renderToStaticMarkup(h(app.FloatingWidget))],
+  ]
+  for (const [label, html] of roots) {
+    if (!/class="[^"]*\bot-root\b/.test(html)) throw new Error(`${label} lost the token root`)
+    if (/class="[^"]*\bot-panel\b/.test(html)) {
+      throw new Error(`${label} is mounted as a panel surface and would paint the app background over the window`)
+    }
+  }
+  const panel = renderToStaticMarkup(h(app.Dashboard))
+  if (!/class="[^"]*\bot-panel\b/.test(panel)) throw new Error('the panel lost its surface and now has no background')
+  return 'notices/widget = tokens only, dashboard = surface'
+})
 
 // The confirmation step lives in the panel, not in a corner toast. This pins the
 // shape of it: a sticky bar with the file name, what will be imported, what will
@@ -1041,6 +1109,27 @@ check('a client-side failure is written where it can be read afterwards', async 
   const again = sent.filter((entry) => String(entry.url).includes('/debug/client'))
   if (again.length !== 1) throw new Error(`a duplicate was reported: ${again.length} requests`)
   return 'one report, deduped'
+})
+
+check('the in-page card shows the schedule clock, not the idle pomodoro', () => {
+  // The page card and the desktop capsule are two renderings of one rule. The card
+  // used to draw the pomodoro's `00:00` whenever no focus session ran, next to a
+  // live schedule — the same defect the capsule had.
+  const panel = exports_['./panel.js']
+  const html = renderToStaticMarkup(h(panel.FloatingWidget))
+  if (!html.includes('40:00')) throw new Error(`the card does not show the clock face: ${html.slice(0, 400)}`)
+  if (!html.includes('已进行')) throw new Error('the card does not say what the number counts')
+  if (html.includes('>00:00<')) throw new Error('the card still draws the idle pomodoro clock')
+
+  // Without the field — an older host half that has not been restarted — it must
+  // fall back instead of rendering nothing.
+  const legacy = JSON.parse(JSON.stringify(snapshot))
+  delete legacy.clock
+  realStore.set({ snapshot: legacy })
+  const fallback = renderToStaticMarkup(h(panel.FloatingWidget))
+  if (fallback.length < 200) throw new Error('the card collapsed against an older host')
+  realStore.set({ snapshot })
+  return 'schedule clock + legacy fallback'
 })
 
 /* ------------------------------------------- the blank page, as a test */

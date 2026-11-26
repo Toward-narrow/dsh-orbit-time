@@ -459,7 +459,7 @@ try {
 # call time, see the scaled values.
 
 $script:uiScale = 1.0
-$script:pillWidth = 232
+$script:pillWidth = 288
 $script:pillHeight = 64
 $script:pillCorner = 20
 $script:miniSize = 56
@@ -560,7 +560,7 @@ function Scale-Ui([double]$factor) {
   # calling this twice cannot compound the factor.
   $s = { param([double]$value) [int][Math]::Round($value * $factor) }
 
-  $script:pillWidth = & $s 232
+  $script:pillWidth = & $s 288
   $script:pillHeight = & $s 64
   $script:pillCorner = & $s 20
   # 64, not 56. The minimal state has to hold three targets and a drag strip, and
@@ -1156,6 +1156,16 @@ function Get-StateValues {
   $currentTitle = ''
   $currentMeta = ''
   $currentOpen = $false
+  # What the big number means. Computed by the host (see `clockFaceOf`) so this
+  # script never has to decide it — the same rule drives the in-page card, and two
+  # copies of a rule are two rules.
+  $clockMode = ''
+  $clockText = ''
+  $clockCaption = ''
+  $clockProgress = 0.0
+  $clockSeconds = 0
+  $clockTotal = 0
+  $clockDirection = 'none'
   if ($script:state -ne $null) {
     if ($script:state.phase -ne $null) { $phase = [string]$script:state.phase }
     if ($script:state.running -ne $null) { $running = [bool]$script:state.running }
@@ -1170,11 +1180,67 @@ function Get-StateValues {
     if ($script:state.currentTitle -ne $null) { $currentTitle = [string]$script:state.currentTitle }
     if ($script:state.currentMeta -ne $null) { $currentMeta = [string]$script:state.currentMeta }
     if ($script:state.currentOpen -ne $null) { $currentOpen = [bool]$script:state.currentOpen }
+    if ($script:state.clock -ne $null) {
+      if ($null -ne $script:state.clock.mode) { $clockMode = [string]$script:state.clock.mode }
+      if ($null -ne $script:state.clock.text) { $clockText = [string]$script:state.clock.text }
+      if ($null -ne $script:state.clock.caption) { $clockCaption = [string]$script:state.clock.caption }
+      if ($null -ne $script:state.clock.progress) { $clockProgress = [double]$script:state.clock.progress }
+      if ($null -ne $script:state.clock.seconds) { $clockSeconds = [int]$script:state.clock.seconds }
+      if ($null -ne $script:state.clock.totalSeconds) { $clockTotal = [int]$script:state.clock.totalSeconds }
+      if ($null -ne $script:state.clock.direction) { $clockDirection = [string]$script:state.clock.direction }
+    }
   }
   return @{
     phase = $phase; running = $running; remaining = $remaining; total = $total
     subject = $subject; nextTitle = $nextTitle; completed = $completed
     currentTitle = $currentTitle; currentMeta = $currentMeta; currentOpen = $currentOpen
+    clockMode = $clockMode; clockText = $clockText; clockCaption = $clockCaption
+    clockProgress = $clockProgress; clockSeconds = $clockSeconds
+    clockTotal = $clockTotal; clockDirection = $clockDirection
+  }
+}
+
+<#
+The ring fill and the number, for whichever thing the clock is counting.
+
+A running pomodoro owns both: it is the one countdown the user started on purpose,
+and it is the only one that gets the smoothing treatment (its value must glide
+between the host's publishes). Every other mode draws the host's text as-is — a
+schedule countdown that lags behind by a frame is a lie, and the elapsed timer
+counts *up*, which the smoothing formula was never written for.
+#>
+function Get-ClockFrame($values) {
+  $isTimer = ($values.clockMode -eq 'timer')
+  if ($isTimer -or $values.clockMode -eq '') {
+    $progress = Update-Smoothing $values.remaining $values.total
+    $minutes = [Math]::Floor($script:shownSeconds / 60)
+    $seconds = [Math]::Floor($script:shownSeconds % 60)
+    return @{
+      isTimer = $true
+      mode = 'timer'
+      text = ('{0:00}:{1:00}' -f $minutes, $seconds)
+      caption = ''
+      progress = $progress
+      running = $values.running
+      seconds = $values.remaining
+    }
+  }
+  # Keep the smoother's anchor near the truth, so switching back to a pomodoro
+  # mid-session does not sweep from wherever it was left.
+  $script:shownSeconds = [double]$values.clockSeconds
+  $text = $values.clockText
+  if ([string]::IsNullOrWhiteSpace($text)) { $text = '--:--' }
+  $progress = [double]$values.clockProgress
+  if ($progress -lt 0) { $progress = 0.0 }
+  if ($progress -gt 1) { $progress = 1.0 }
+  return @{
+    isTimer = $false
+    mode = $values.clockMode
+    text = $text
+    caption = $values.clockCaption
+    progress = $progress
+    running = $false
+    seconds = $values.clockSeconds
   }
 }
 
@@ -1333,11 +1399,12 @@ glyphs out by hand keeps them still. The colon keeps its own narrower cell, and
 stays in the string while running — it only fades, so the layout never shifts and
 the time never reads as two separate numbers.
 #>
-function Draw-Clock($g, [string]$clock, [float]$x, [float]$y, [int]$colonAlpha) {
+function Draw-Clock($g, [string]$clock, [float]$x, [float]$y, [int]$colonAlpha, $font) {
+  if ($null -eq $font) { $font = $script:fontTime }
   $digitAdvance = 0.0
   $colonAdvance = 0.0
   foreach ($ch in $clock.ToCharArray()) {
-    $size = $g.MeasureString([string]$ch, $script:fontTime)
+    $size = $g.MeasureString([string]$ch, $font)
     if ($ch -eq ':') {
       if ($size.Width -gt $colonAdvance) { $colonAdvance = $size.Width }
     } elseif ($size.Width -gt $digitAdvance) {
@@ -1350,14 +1417,78 @@ function Draw-Clock($g, [string]$clock, [float]$x, [float]$y, [int]$colonAlpha) 
   $cursor = $x
   foreach ($ch in $clock.ToCharArray()) {
     $cell = if ($ch -eq ':') { $colonAdvance } else { $digitAdvance }
-    $size = $g.MeasureString([string]$ch, $script:fontTime)
+    $size = $g.MeasureString([string]$ch, $font)
     $brush = if ($ch -eq ':') { $colonBrush } else { $textBrush }
-    $g.DrawString([string]$ch, $script:fontTime, $brush, [float]($cursor + ($cell - $size.Width) / 2), $y)
+    $g.DrawString([string]$ch, $font, $brush, [float]($cursor + ($cell - $size.Width) / 2), $y)
     $cursor += $cell
   }
   $colonBrush.Dispose()
   $textBrush.Dispose()
   return ($cursor - $x)
+}
+
+<#
+How wide Draw-Clock's output will be, without drawing it.
+
+It has to mirror the drawing exactly: the painter advances every digit by the
+widest one in the string, which is deliberately wider than the proportional
+`MeasureString` of the whole number. Laying out with the proportional width is
+how the clock came to paint underneath the window controls — it measured 135 px
+and drew 195.
+#>
+function Measure-Clock($g, [string]$clock, $font) {
+  if ($null -eq $font) { $font = $script:fontTime }
+  $digitAdvance = 0.0
+  $colonAdvance = 0.0
+  foreach ($ch in $clock.ToCharArray()) {
+    $size = $g.MeasureString([string]$ch, $font)
+    if ($ch -eq ':') {
+      if ($size.Width -gt $colonAdvance) { $colonAdvance = $size.Width }
+    } elseif ($size.Width -gt $digitAdvance) {
+      $digitAdvance = $size.Width
+    }
+  }
+  if ($colonAdvance -le 0) { $colonAdvance = $digitAdvance * 0.45 }
+  $width = 0.0
+  foreach ($ch in $clock.ToCharArray()) {
+    $width += $(if ($ch -eq ':') { $colonAdvance } else { $digitAdvance })
+  }
+  return $width
+}
+
+<#
+A clock font that fits, shrunk from the designed size when it has to.
+
+The pill is 288 px wide with a 100 px control strip, so the text column is about
+190 px — and a five-character clock at the designed size wants 195. It used to be
+given the room anyway and paint over the minimise button. Shrinking is the
+honest answer: the number stays the loudest thing on the card, and it stops
+colliding with a control that has to stay clickable.
+#>
+function New-ClockFont([double]$size) {
+  try {
+    return New-Object System.Drawing.Font $script:fontTime.FontFamily, ([float]$size), $script:fontTime.Style, ([System.Drawing.GraphicsUnit]::Pixel)
+  } catch {
+    return $script:fontTime
+  }
+}
+
+function Get-FittedClockFont($g, [string]$clock, [double]$room) {
+  if ($room -le 24) { return $script:fontTime }
+  $floor = $script:fontTime.Size * 0.55
+  $font = $script:fontTime
+  # The first resize is not exact — `MeasureString` charges per-glyph padding, so
+  # a font scaled to 85% does not measure 85% of the width. Re-measuring (at most
+  # three times) is what lets the caption sit beside the number instead of being
+  # pushed down to the badge slot.
+  for ($attempt = 0; $attempt -lt 3; $attempt++) {
+    $natural = Measure-Clock $g $clock $font
+    if ($natural -le $room) { return $font }
+    $wanted = [Math]::Max($floor, [Math]::Min($font.Size * ($room / $natural) * 0.97, $font.Size - 0.5))
+    if ($wanted -ge $font.Size) { return $font }
+    $font = New-ClockFont $wanted
+  }
+  return $font
 }
 
 # --------------------------------------------------------------- transitions
@@ -1414,7 +1545,8 @@ $pill.add_Paint({
 
   $values = Get-StateValues
   Note-PhaseChange $values
-  $progress = Update-Smoothing $values.remaining $values.total
+  $frame = Get-ClockFrame $values
+  $progress = $frame.progress
   $isBreak = ($values.phase -eq 'short' -or $values.phase -eq 'long')
   $accent = $colAccent
   if ($isBreak) { $accent = $colBreak }
@@ -1437,12 +1569,49 @@ $pill.add_Paint({
   # pixel positions would pile the clock, the subject and the phase on top of
   # one another.
   $textX = $script:ringX + $script:ringSize + $script:textGap
-  $minutes = [Math]::Floor($script:shownSeconds / 60)
-  $seconds = [Math]::Floor($script:shownSeconds % 60)
-  $clock = ('{0:00}:{1:00}' -f $minutes, $seconds)
+
+  <#
+  `00:00` with a caption missing was the whole complaint: a number that meant
+  "the pomodoro is not running" dressed up as information. The host now says
+  which countdown this is (`clockFaceOf`), and the caption says what it counts —
+  `后结束`, `已进行`, `后开始`, `空闲`.
+
+  It is drawn beside the number when it fits before the window controls; when it
+  does not, it moves to the badge slot after the subject, where there is one more
+  line's worth of room. It is never dropped: a bare number is the bug.
+  #>
+  $columnRight = $script:hitMin.X - $script:textGap
+  $captionText = ''
+  $captionInline = $false
+  $captionGap = $script:textGap * 0.5
+  $captionReserve = 0.0
+  if (-not $frame.isTimer -and -not [string]::IsNullOrWhiteSpace($frame.caption)) {
+    $captionText = $frame.caption
+    $captionReserve = $g.MeasureString($captionText, $script:fontMeta).Width + $captionGap
+  }
+  # Fit the number into what the caption leaves behind, so both always show. The
+  # alternative — layout for the number alone and hope the caption drops — is how
+  # the widget ended up with a big digit and no word saying what it counted.
+  $clockRoom = $columnRight - $textX - $captionReserve
+  $clockFont = Get-FittedClockFont $g $frame.text $clockRoom
   $colonAlpha = 255
-  if ($values.running -and $script:colonPhase -eq 1) { $colonAlpha = 95 }
-  Draw-Clock $g $clock $textX $script:clockY $colonAlpha | Out-Null
+  if ($frame.running -and $script:colonPhase -eq 1) { $colonAlpha = 95 }
+  $clockWidth = Draw-Clock $g $frame.text $textX $script:clockY $colonAlpha $clockFont
+
+  if ($captionText -ne '') {
+    $captionX = $textX + $clockWidth + $captionGap
+    $captionSize = $g.MeasureString($captionText, $script:fontMeta)
+    if (($captionX + $captionSize.Width) -lt $columnRight) {
+      # Sit the caption on the digits' baseline instead of guessing an offset:
+      # the two fonts are different sizes, so a fixed y drifts with the scale.
+      $clockHeight = $g.MeasureString('0', $clockFont).Height
+      $captionY = $script:clockY + $clockHeight - $captionSize.Height - $script:uiScale
+      $captionBrush = New-Object System.Drawing.SolidBrush $accent
+      $g.DrawString($captionText, $script:fontMeta, $captionBrush, [float]$captionX, [float]$captionY)
+      $captionBrush.Dispose()
+      $captionInline = $true
+    }
+  }
 
   <#
   The second line: what the user should read as "the schedule right now".
@@ -1467,19 +1636,74 @@ $pill.add_Paint({
   } elseif (-not [string]::IsNullOrWhiteSpace($values.subject)) {
     $line = $values.subject
   } elseif (-not [string]::IsNullOrWhiteSpace($values.nextTitle)) {
-    $line = '接下来 ' + $values.nextTitle
+    # The host sends a whole sentence when there is nothing left ("今天没有日程"),
+    # so prefixing "接下来" to it produced "接下来 今天没有日程" — a phrase that
+    # contradicts itself in eight characters.
+    if ($values.nextTitle -eq '今天没有日程') {
+      $line = $values.nextTitle
+    } else {
+      $line = '接下来 ' + $values.nextTitle
+    }
   } else {
     $line = '点圆环开始专注'
   }
+
+  <#
+  The badge after the subject: one short word, whichever is most useful here.
+
+    1. the clock's caption, when it did not fit beside the number — the number is
+       meaningless without it, so it outranks everything else
+    2. "→ 下一件事", when a row is in progress and something else follows it
+    3. the pomodoro phase and today's count, in the only case where the clock is
+       the pomodoro itself
+
+  It is decided *before* the subject is truncated, because it has to be: the
+  subject used to eat the whole column and the badge was then measured against
+  whatever was left, which was nothing. The caption — the word that explains the
+  big number — vanished silently, and the widget went back to being a bare digit.
+  #>
+  $phaseText = ''
+  $badgeKind = ''
+  if ($captionText -ne '' -and -not $captionInline) {
+    $phaseText = $captionText
+    # The caption is what makes the number mean something, so it is never the
+    # thing that gets dropped — it is at most three characters anyway.
+    $badgeKind = 'caption'
+  } elseif ($lineIsLive -and -not [string]::IsNullOrWhiteSpace($values.nextTitle)) {
+    $phaseText = '→ ' + $values.nextTitle
+    $badgeKind = 'next'
+  } elseif ($frame.isTimer) {
+    # Just the phase. The completed-round count used to ride along here (`专注 · 3`),
+    # and on a 288 px capsule that cost the event title two characters — the count
+    # is a panel statistic, not something to trade a title for.
+    $phaseText = Get-PhaseLabel $values.phase
+    $badgeKind = 'phase'
+  }
+  $badgeGap = $script:textGap * 0.6
+  $badgeWidth = 0.0
+  if ($phaseText -ne '') {
+    $badgeWidth = $g.MeasureString($phaseText, $script:fontMeta).Width + $badgeGap + 3.0
+    # "→ 下一件事" can be as long as a title, and reserving that much would leave
+    # the subject with two characters. It is optional context, so a long one is
+    # dropped instead of squeezing the row it describes.
+    if ($badgeKind -eq 'next' -and $badgeWidth -gt (($columnRight - $textX) * 0.45)) {
+      $phaseText = ''
+      $badgeWidth = 0.0
+    }
+  }
+  if (-not $script:clockFaceLogged) {
+    $script:clockFaceLogged = $true
+    Write-Log "clock face mode=[$($frame.mode)] text=[$($frame.text)] caption=[$($captionText)] inline=[$($captionInline)]"
+  }
+
   # Truncate to the space the window controls leave behind. A fixed character
   # count does not work: the subject is Chinese and proportional, so twelve
   # characters can run under the minimise button and hide it.
-  $columnRight = $script:hitMin.X - $script:textGap
   $available = $columnRight - $textX
   # A running row carries a dot before its title, and the dot eats width.
   $dotSpace = 0.0
   if ($lineIsLive) { $dotSpace = $script:textGap * 0.55 }
-  $available = $available - $dotSpace
+  $available = $available - $dotSpace - $badgeWidth
   $fullLength = $line.Length
   if ($available -gt 10) {
     while ($line.Length -gt 1 -and $g.MeasureString($line, $script:fontSubject).Width -gt $available) {
@@ -1508,18 +1732,13 @@ $pill.add_Paint({
   $dimBrush.Dispose()
 
   $accentBrush = New-Object System.Drawing.SolidBrush $accent
-  # Beside a live row the badge says the next thing instead of the pomodoro phase:
-  # "专注 · 3" next to a schedule row is two unrelated facts on one line.
-  if ($lineIsLive -and -not [string]::IsNullOrWhiteSpace($values.nextTitle)) {
-    $phaseText = '→ ' + $values.nextTitle
-  } else {
-    $phaseText = (Get-PhaseLabel $values.phase) + ' · ' + [string]$values.completed
-  }
-  $phaseX = $textLeft + $lineSize.Width + $script:textGap * 0.6
-  $phaseSize = $g.MeasureString($phaseText, $script:fontMeta)
-  # Only draw the badge when it genuinely fits before the button column.
-  if (($phaseX + $phaseSize.Width) -lt $columnRight) {
-    $g.DrawString($phaseText, $script:fontMeta, $accentBrush, [float]$phaseX, [float]($script:subjectY + 1))
+  if ($phaseText -ne '') {
+    $phaseX = $textLeft + $lineSize.Width + $badgeGap
+    $phaseSize = $g.MeasureString($phaseText, $script:fontMeta)
+    # Only draw the badge when it genuinely fits before the button column.
+    if (($phaseX + $phaseSize.Width) -lt $columnRight) {
+      $g.DrawString($phaseText, $script:fontMeta, $accentBrush, [float]$phaseX, [float]($script:subjectY + 1))
+    }
   }
   $accentBrush.Dispose()
 
@@ -1550,19 +1769,40 @@ $mini.add_Paint({
 
   $values = Get-StateValues
   Note-PhaseChange $values
-  $progress = Update-Smoothing $values.remaining $values.total
+  $frame = Get-ClockFrame $values
+  $progress = $frame.progress
   $isBreak = ($values.phase -eq 'short' -or $values.phase -eq 'long')
   $accent = $colAccent
   if ($isBreak) { $accent = $colBreak }
 
-  # The ring is the play/pause target and the remaining minutes sit inside it —
-  # that is the whole point of the minimal state: one glanceable number.
+  # The ring is the play/pause target and one glanceable number sits inside it.
   $centre = $script:miniSize / 2.0
   Draw-Ring $g $centre $centre $script:miniRingSize $progress $accent 'none'
 
-  $minutes = [Math]::Ceiling($script:shownSeconds / 60)
-  if ($minutes -lt 0) { $minutes = 0 }
-  $label = [string]$minutes
+  <#
+  The number inside the dot, from the same frame the pill uses.
+
+  A pomodoro shows whole minutes remaining — the dot is too small for a colon and
+  ticking seconds inside a 40 px ring read as noise. Everything else shows the
+  clock text the host computed (`2:14` until the next row, `42:10` left of this
+  one). If that text is too wide for the ring, whole minutes are shown instead:
+  the dot must never paint outside its own circle.
+  #>
+  $label = ''
+  if ($frame.isTimer) {
+    $minutes = [Math]::Ceiling($script:shownSeconds / 60)
+    if ($minutes -lt 0) { $minutes = 0 }
+    $label = [string]$minutes
+  } else {
+    $label = $frame.text
+    if ([string]::IsNullOrWhiteSpace($label)) { $label = '--' }
+    $room = $script:miniRingSize - $script:ringStroke * 2.4
+    if ($g.MeasureString($label, $script:fontMini).Width -gt $room) {
+      $minutes = [Math]::Ceiling($frame.seconds / 60)
+      if ($minutes -lt 0) { $minutes = 0 }
+      $label = [string]$minutes
+    }
+  }
   $brush = New-Object System.Drawing.SolidBrush $colText
   $size = $g.MeasureString($label, $script:fontMini)
   $g.DrawString($label, $script:fontMini, $brush, [float]($centre - $size.Width / 2), [float]($centre - $size.Height / 2 + 1))

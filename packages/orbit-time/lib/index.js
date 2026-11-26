@@ -1165,6 +1165,124 @@ export function apply(ctx, rawConfig = {}) {
   }
 
   /**
+   * The clock format used by the floating widget and the in-page card.
+   *
+   * Under an hour it reads `MM:SS`, because a countdown that is meant to be
+   * watched should tick. Past that a seconds field is noise, so it becomes
+   * `H:MM` — `2:14`, not `02:14:33`.
+   */
+  function clockTextOf(seconds) {
+    const total = Math.max(0, Math.round(Number.isFinite(seconds) ? seconds : 0))
+    if (total < 3600) return `${pad2(Math.floor(total / 60))}:${pad2(total % 60)}`
+    const hours = Math.floor(total / 3600)
+    const minutes = Math.floor((total % 3600) / 60)
+    // Four days out is not a countdown anyone reads; the widget says "空闲" rather
+    // than inventing a width the clock was never designed to draw.
+    if (hours >= 100) return '--:--'
+    return `${hours}:${pad2(minutes)}`
+  }
+
+  function timerPhaseLabel(phase) {
+    if (phase === 'focus') return '专注'
+    if (phase === 'short') return '短休'
+    if (phase === 'long') return '长休'
+    return '空闲'
+  }
+
+  /**
+   * What the big number on the widget should say, and what it means.
+   *
+   * The widget used to draw the pomodoro's remaining time and nothing else, so
+   * whenever no focus session was running it showed `00:00` — for as long as the
+   * widget was open. A live schedule therefore sat behind a number that answered
+   * a question nobody had asked, and the one thing the user wanted (how much of
+   * this block is left, how long until the next one) was nowhere on screen.
+   *
+   * So the clock has modes, chosen by what is most useful *right now*:
+   *
+   *   timer           a focus/break session is running — its own countdown wins,
+   *                   because that is the thing the user deliberately started
+   *   event-end       inside a row that has an end — how long is left of it
+   *   event-elapsed   inside an open-ended row — how long it has been going
+   *   next            nothing running — how long until the next row starts
+   *   idle            nothing at all
+   *
+   * Every mode carries a `caption` naming what the number counts, because a bare
+   * `42:10` is exactly as unreadable as the `00:00` it replaces. `direction` says
+   * whether the number counts down or up, which is what the widget needs to know
+   * to smooth a timer but leave an elapsed value alone.
+   */
+  function clockFaceOf(now, currentEvent, nextEvent) {
+    const nowMs = now.getTime()
+    if (timer.running && timer.phase !== 'idle') {
+      const remainingMs = Math.max(0, (timer.endsAt ?? nowMs) - nowMs)
+      const totalSeconds = Math.round(phaseMinutes(timer.phase) * 60)
+      const seconds = Math.round(remainingMs / 1000)
+      return {
+        mode: 'timer',
+        caption: timerPhaseLabel(timer.phase),
+        text: null, // the widget formats this itself, so its colon can blink
+        seconds,
+        totalSeconds,
+        progress: totalSeconds > 0 ? clamp(1 - seconds / totalSeconds, 0, 1) : 0,
+        running: true,
+        direction: 'down',
+      }
+    }
+    if (currentEvent) {
+      if (currentEvent.minutesUntilEnd !== null) {
+        const seconds = Math.max(0, currentEvent.minutesUntilEnd * 60)
+        return {
+          mode: 'event-end',
+          caption: '后结束',
+          text: clockTextOf(seconds),
+          seconds,
+          totalSeconds: 0,
+          progress: clamp(currentEvent.progress || 0, 0, 1),
+          running: false,
+          direction: 'down',
+        }
+      }
+      const seconds = Math.max(0, -(currentEvent.minutesUntilStart || 0) * 60)
+      return {
+        mode: 'event-elapsed',
+        caption: '已进行',
+        text: clockTextOf(seconds),
+        seconds,
+        totalSeconds: 0,
+        // An open-ended row has no length, so the ring has nothing to fill. It
+        // stays empty and the play glyph still reads as "start a focus here".
+        progress: 0,
+        running: false,
+        direction: 'up',
+      }
+    }
+    if (nextEvent && nextEvent.minutesUntilStart !== null) {
+      const seconds = Math.max(0, nextEvent.minutesUntilStart * 60)
+      return {
+        mode: 'next',
+        caption: nextEvent.timeShape === 'due' ? '后截止' : '后开始',
+        text: clockTextOf(seconds),
+        seconds,
+        totalSeconds: 0,
+        progress: 0,
+        running: false,
+        direction: 'down',
+      }
+    }
+    return {
+      mode: 'idle',
+      caption: '空闲',
+      text: '--:--',
+      seconds: 0,
+      totalSeconds: 0,
+      progress: 0,
+      running: false,
+      direction: 'none',
+    }
+  }
+
+  /**
    * The busy stretches of a day, as minute ranges.
    *
    * `due` rows are instants: a deadline does not occupy the hours before it, so
@@ -3424,6 +3542,22 @@ export function apply(ctx, rawConfig = {}) {
     return from < to ? now >= from && now < to : now >= from || now < to
   }
 
+  /**
+   * Whether a rung's delivery window contains this moment.
+   *
+   * Each rung owns `[offset - grace, offset + 0.5]`: the extra half minute absorbs
+   * the minute-granularity rounding of stored times, and the grace window lets a
+   * rung that came due while the host was asleep still be worth delivering.
+   * "Starting now" is absolute, so it must not jump the gun just because a start
+   * time rounded down to the minute the host is already inside.
+   */
+  function rungDue(offset, minutesLeft) {
+    const elapsed = offset - minutesLeft
+    if (elapsed < -0.5 || elapsed > RUNG_GRACE_MINUTES) return false
+    if (offset === 0 && minutesLeft > 0.5) return false
+    return true
+  }
+
   function reminderScan(now) {
     if (settings.reminders.enabled !== true) return
     const offsets = (settings.reminders.offsetsMinutes ?? [30, 10, 5, 0])
@@ -3446,24 +3580,38 @@ export function apply(ctx, rawConfig = {}) {
           if (nowMs < snoozeMs) continue
           if (nowMs - snoozeMs < 60_000) {
             delete runtime.overrides[event.id].snoozedUntil
+            /**
+             * A snooze that comes due is the answer for its moment: whatever the
+             * ladder also has in flight right now is consumed, not delivered on
+             * the next scan. The user reported the duplicate this produced —
+             * "稍后提醒" and "现在开始" one second apart, for one event, one
+             * moment — and two cards for one fact is what makes a ladder feel
+             * broken. Nothing is lost: the snooze is the reminder they asked for,
+             * and the ladder's genuinely later rungs are still ahead of it.
+             *
+             * The start rung counts as "in flight" a little early: a snooze that
+             * fires two minutes before the start would otherwise be followed by
+             * "现在开始" moments later, which is the same duplicate with a longer
+             * gap between the two cards.
+             */
+            for (const offset of offsets) {
+              if (offset === 0 ? minutesLeft <= 2.5 : rungDue(offset, minutesLeft)) {
+                fired.set(`${event.id}:${offset}`, now.toISOString())
+              }
+            }
             fired.set(`${event.id}:snooze`, now.toISOString())
-            fireReminder(event, -1, now, { snoozed: true })
+            fireReminder(event, -1, now, { snoozed: true, minutesLeft })
             continue
           }
         }
       }
       for (const offset of offsets) {
-        // Each rung owns the window [offset - grace, offset + 0.5]: the extra
-        // half minute absorbs the minute-granularity rounding of stored times.
+        if (!rungDue(offset, minutesLeft)) continue
         const elapsed = offset - minutesLeft
-        if (elapsed < -0.5 || elapsed > RUNG_GRACE_MINUTES) continue
-        // "Starting now" is absolute, so it must not jump the gun just because
-        // a start time rounded down to the minute the host is already inside.
-        if (offset === 0 && minutesLeft > 0.5) continue
         const key = `${event.id}:${offset}`
         if (fired.has(key)) continue
         fired.set(key, now.toISOString())
-        fireReminder(event, offset, now, { late: elapsed > 1 })
+        fireReminder(event, offset, now, { late: elapsed > 1, minutesLeft })
       }
     }
     if (fired.size > 4000) {
@@ -3476,13 +3624,35 @@ export function apply(ctx, rawConfig = {}) {
 
   function fireReminder(event, offset, now, extra = {}) {
     const late = extra.late === true
+    const minutesLeft = typeof extra.minutesLeft === 'number' && Number.isFinite(extra.minutesLeft) ? extra.minutesLeft : null
     const effective = effectiveOf(event)
+    /**
+     * What the card is allowed to claim.
+     *
+     * The title is a statement about *now*, and it used to be derived from the
+     * rung's nominal offset: a rung delivered inside its catch-up window was
+     * relabelled "现在开始" whatever it was. With the default ladder that meant a
+     * "5 分钟前" rung delivered late announced the event as starting, and — because
+     * editing an event clears its ladder — a single edit could produce two
+     * "现在开始" cards for one event 26 seconds apart. The label now comes from the
+     * clock at delivery: an on-time rung keeps its own name, a catch-up rung says
+     * how long is really left, and only the rung that lands on the start line says
+     * "现在开始".
+     */
     const label =
       extra.snoozed === true
         ? '稍后提醒'
-        : offset < 0 || late
+        : offset < 0
           ? '现在开始'
-          : (OFFSET_LABELS.get(offset) ?? `${offset} 分钟后开始`)
+          : offset === 0
+            ? minutesLeft !== null && minutesLeft < -1
+              ? '已经开始了'
+              : '现在开始'
+            : minutesLeft === null || Math.abs(minutesLeft - offset) <= 0.5
+              ? (OFFSET_LABELS.get(offset) ?? `${offset} 分钟后开始`)
+              : minutesLeft <= 0.5
+                ? '现在开始'
+                : `还有 ${Math.max(1, Math.round(minutesLeft))} 分钟`
     // The reminder quotes the time the user will actually arrive at, not the one
     // the roster originally said: after an edit those differ, and quoting the
     // stale value sends them at the wrong moment.
@@ -3491,6 +3661,10 @@ export function apply(ctx, rawConfig = {}) {
     const body = [timeText, where, event.course].filter((value) => value && value !== '').join(' · ')
     const urgency = offset <= 5 || offset < 0 ? 'urgent' : offset <= 30 ? 'soon' : 'info'
     const title = offset <= 5 || offset < 0 ? `⏰ ${label}` : `🔔 ${label}`
+    // The OS notification gets the same honesty: the minutes appended to its body
+    // are the ones actually left, not the rung's nominal offset (which is wrong
+    // by exactly the lateness that made it a catch-up in the first place).
+    const remainingMinutes = minutesLeft === null || minutesLeft <= 0.5 ? null : Math.max(1, Math.round(minutesLeft))
 
     pushFeed({
       kind: 'reminder',
@@ -3501,11 +3675,11 @@ export function apply(ctx, rawConfig = {}) {
       offsetMinutes: offset,
       late,
       actions: ['snooze', 'done', 'open'],
-      meta: { start: effective.start, end: effective.end, date: effective.date },
+      meta: { start: effective.start, end: effective.end, date: effective.date, minutesLeft: remainingMinutes },
     })
     void notify(
       `${title} · ${effective.title}`,
-      `${body || '即将开始'}${offset > 0 && !late ? `（还有 ${formatDuration(offset * 60_000)}）` : ''}`,
+      `${body || '即将开始'}${remainingMinutes === null ? '' : `（还有 ${remainingMinutes} 分钟）`}`,
       urgency === 'urgent',
     )
     broadcast({ type: 'reminder', eventId: event.id, offsetMinutes: offset, title: effective.title })
@@ -3743,6 +3917,11 @@ export function apply(ctx, rawConfig = {}) {
     const undated = runtime.events
       .filter((event) => effectiveOf(event).date === '')
       .map((event) => viewEvent(event, now))
+    // Resolved once: the clock face needs both, and each of these walks every
+    // stored row. Three calls per snapshot on a 700 ms HUD tick is not free.
+    const currentEvent = currentEventOf(now)
+    const nextEvent = nextEventOf(now)
+    const clock = clockFaceOf(now, currentEvent, nextEvent)
     return {
       ok: true,
       now: now.toISOString(),
@@ -3782,8 +3961,15 @@ export function apply(ctx, rawConfig = {}) {
        * the floating widget and Orbyt all read both, so a long or open block can
        * no longer blank out the rest of the day.
        */
-      nextEvent: nextEventOf(now),
-      currentEvent: currentEventOf(now),
+      nextEvent,
+      currentEvent,
+      /**
+       * What the big number on the floating widget means, computed once here so
+       * the PowerShell widget and the in-page card can never disagree about it.
+       * See `clockFaceOf` — without it both showed the pomodoro's `00:00` for as
+       * long as no focus session was running.
+       */
+      clock,
       upcoming: upcomingEvents(now, 8),
       week: buildWeek(now),
       month: buildMonth(now, monthKeyInput, dayKey),
@@ -4000,6 +4186,23 @@ export function apply(ctx, rawConfig = {}) {
         logTail: readHudLogTail(12),
       },
       timer: { phase: timer.phase, running: timer.running, remainingMs: Math.round(timer.remainingMs) },
+      /**
+       * What the ladder has already said, and when.
+       *
+       * `fired` is the only memory that keeps a rung from repeating, and it is the
+       * only way to tell "the rule consumed a rung on purpose" from "the rung was
+       * never due" from outside the host. Recent keys only: the ledger keeps days
+       * of history and the debug payload is read by a person.
+       */
+      reminders: {
+        enabled: settings.reminders.enabled === true,
+        offsets: settings.reminders.offsetsMinutes ?? [],
+        firedCount: fired.size,
+        firedRecent: [...fired.entries()]
+          .sort((left, right) => String(right[1]).localeCompare(String(left[1])))
+          .slice(0, 40)
+          .map(([key, at]) => ({ key, at })),
+      },
       events: runtime.events.length,
       feed: runtime.feed.length,
     })
@@ -5514,6 +5717,15 @@ export function apply(ctx, rawConfig = {}) {
       totalSeconds: Math.round(totalMinutes * 60),
       subject: timer.subject || '',
       completedToday: timer.completedToday,
+      /**
+       * The clock face, computed by the host rather than by the widget.
+       *
+       * Drawing `MM:SS` of the pomodoro was all the widget ever did, so with no
+       * focus session running it showed `00:00` indefinitely — even while a
+       * scheduled row was in progress. The rule for what that number should be
+       * lives in `clockFaceOf`, and this is the payload it produces.
+       */
+      clock: snapshot.clock,
       currentTitle: current ? current.effectiveTitle : '',
       currentMeta: current
         ? [current.minutesUntilEnd === null ? '没有结束时间' : `还剩 ${Math.max(0, current.minutesUntilEnd)} 分`, current.classroom || current.location]

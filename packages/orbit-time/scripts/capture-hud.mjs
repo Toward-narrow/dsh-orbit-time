@@ -29,8 +29,17 @@ const option = (name, fallback) => {
 
 const phase = option('phase', 'focus')
 const mode = option('mode', 'pill')
+/**
+ * Which countdown the big number is showing.
+ *
+ * `idle` used to mean one thing only — the pomodoro's `00:00` — and that is the
+ * shape this renders to prove it is gone. The other three are the schedule faces
+ * that replaced it, and they are reviewed as pictures because the question is
+ * whether the caption fits beside the number, which no assertion can answer.
+ */
+const clock = option('clock', '')
 const delayMs = Number(option('delay', '780'))
-const outPath = resolve(option('out', join(root, 'preview', 'hud.png')))
+const outPath = resolve(option('out', join(root, 'preview', clock === '' ? 'hud.png' : `hud-${clock}.png`)))
 
 const scratch = mkdtempSync(join(tmpdir(), 'orbit-hud-capture-'))
 const statePath = join(scratch, 'hud-state.json')
@@ -59,6 +68,41 @@ const state = {
   eventsToday: [],
   ownerNames: ['张三'],
   excelError: null,
+}
+
+/**
+ * The idle state, as the schedule sees it: a row in progress and no pomodoro.
+ *
+ * This is the case from the report — the capsule sat on `00:00` with "写报账材料"
+ * underneath it, so the only number on screen answered a question nobody asked.
+ */
+if (clock !== '') {
+  state.phase = 'idle'
+  state.running = false
+  state.remainingSeconds = 0
+  state.totalSeconds = 0
+  state.subject = ''
+  state.currentTitle = '写报账材料'
+  state.currentMeta = '还剩 42 分 · 财务处'
+  state.currentOpen = false
+  const faces = {
+    'event-end': { mode: 'event-end', caption: '后结束', text: '42:10', seconds: 2530, totalSeconds: 0, progress: 0.68, running: false, direction: 'down' },
+    'event-elapsed': { mode: 'event-elapsed', caption: '已进行', text: '42:10', seconds: 2530, totalSeconds: 0, progress: 0, running: false, direction: 'up' },
+    next: { mode: 'next', caption: '后开始', text: '2:14', seconds: 8040, totalSeconds: 0, progress: 0, running: false, direction: 'down' },
+    idle: { mode: 'idle', caption: '空闲', text: '--:--', seconds: 0, totalSeconds: 0, progress: 0, running: false, direction: 'none' },
+  }
+  state.clock = faces[clock]
+  if (clock === 'next') {
+    state.currentTitle = ''
+    state.currentMeta = ''
+    state.nextTitle = '学院交流'
+    state.nextMeta = '15:30–17:00 · 会议室 A'
+  }
+  if (clock === 'idle') {
+    state.currentTitle = ''
+    state.currentMeta = ''
+    state.nextTitle = '今天没有日程'
+  }
 }
 writeFileSync(statePath, JSON.stringify(state, null, 2), 'utf8')
 mkdirSync(dirname(outPath), { recursive: true })

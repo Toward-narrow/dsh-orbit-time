@@ -304,6 +304,12 @@ const snapshot = {
    */
   currentEvent: byTitle('提交课程项目中期成果'),
   nextEvent,
+  /**
+   * The clock face the capsule and the in-page card both draw. The fixture has an
+   * open-ended row in progress, so this is the elapsed face — the one that used to
+   * read `00:00`, because it was really the pomodoro's idle countdown.
+   */
+  clock: { mode: 'event-elapsed', caption: '已进行', text: '40:00', seconds: 2400, totalSeconds: 0, progress: 0, running: false, direction: 'up' },
   upcoming: events.filter((event) => event.startMs !== null && event.startMs > nowMinute.getTime() && event.timeShape !== 'open').slice(0, 4),
   week: [-2, -1, 0, 1, 2, 3, 4].map((offset) => {
     const key = dayKey(offset)
@@ -773,9 +779,9 @@ function shell(body, tab) {
     chrome +
     `<nav class="ot-tabs" role="tablist">${tabs}</nav>` +
     `<div class="ot-body">${body}</div>` +
-    `<div class="ot-notices"><div class="ot-notice-stack">${noticesInner}</div></div>` +
+    `<div class="ot-root ot-notices"><div class="ot-notice-stack">${noticesInner}</div></div>` +
     (showWidget
-      ? `<div class="ot-float-shell" style="position:absolute;right:16px;bottom:16px;width:288px;max-height:60%">${widgetInner}</div>`
+      ? `<div class="ot-root ot-float-shell" style="position:absolute;right:16px;bottom:16px;width:288px;max-height:60%">${widgetInner}</div>`
       : '') +
     '</div>'
   )
