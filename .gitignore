@@ -1,0 +1,37 @@
+# build artifacts and scratch
+.cache/
+node_modules/
+*.log
+*.out
+*.err
+*.jsonl
+*.har
+*.bundle
+
+# python bytecode
+__pycache__/
+*.pyc
+
+# OS junk
+Thumbs.db
+desktop.ini
+.DS_Store
+
+# local runtime state, uploads, browser profiles and saved credentials are never publishable
+/.env
+/.env.*
+*.pem
+*.key
+*.p12
+*.pfx
+runtime.json
+config.json
+credentials.json
+webddl/
+uploads/
+
+# personal schedule workbooks and local exports stay out of git; only the synthetic sample is tracked
+*.xlsx
+*.xls
+*.xlsm
+!samples/sample-schedule.xlsx

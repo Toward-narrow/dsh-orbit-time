@@ -1,0 +1,820 @@
+/** Orbit Time — the after-class relay.
+ *
+ *  The host publishes one optional `relay`: the rows that come after the run of
+ *  classes (or the next commitment) the card is about. Three surfaces draw it —
+ *  the content-fit 260–288 px capsule, the expanded in-page card's list, and the
+ *  timeline's next-up card — and this is the only sheet that knows about them, so the three cannot
+ *  drift into three readings of one fact.
+ *
+ *  Every rule here is additive: with no relay (a host half older than the field)
+ *  nothing matches, and the surfaces keep the exact shape they had before.
+ */
+
+/* ------------------------------------------------------ the dot capsule */
+
+/* The resting capsule used to be a 60 px fixed-height pill; the agenda rail
+   makes it content-sized. `.ot-float-mini` keeps `min-height: 60px`, and panel.js
+   clears the CSS `bottom` as soon as a remembered inline `top` exists. That is
+   the fix for the "giant white capsule" (`height:auto` between a top and bottom
+   anchor) without capping the number of readable rows.
+
+   `border-box` is stated for every floating card, not only the relay one, because
+   `.ot-root` is the one element the base sheet's `box-sizing: border-box` rule
+   does not reach (it matches descendants). Without it the inline width was a
+   *content* width: a card declared 348 measured 368 on screen (and the 300 px
+   row-less pill measured 320), while relay cards — which had this rule — really
+   were 348. The resting capsule is now content-fit inside 260–288 px, so its
+   width has to mean the visible box, and the expanded card still has the same
+   declared-vs-rendered gap (320 inline used to measure 346) and the drag clamp
+   uses the declared number. With `border-box`, what panel.js declares is what the
+   user sees. */
+.ot-float-mini,
+.ot-float-shell {
+  box-sizing: border-box;
+}
+
+.ot-float-mini.has-relay .ot-float-mini-body {
+  gap: 4px;
+}
+
+.ot-float-mini.has-relay .ot-float-mini-headline {
+  gap: 4px;
+  line-height: 1.1;
+}
+
+.ot-float-mini.has-relay .ot-float-mini-meta {
+  line-height: 1.3;
+}
+
+/* A relay card with a genuinely compact-bound face (a value above the 4.8 em
+   budget) keeps the full number when relay is present; normal long values like
+   `22时28分` never take the compact face in the first place now that the capsule
+   can grow to 288 px. */
+.ot-float-mini.has-relay .ot-float-mini-time-compact {
+  font-size: 18px;
+  letter-spacing: -0.02em;
+}
+
+.ot-float-mini.has-relay .ot-float-mini-caption {
+  font-size: 10px;
+}
+
+.ot-float-mini.has-relay .ot-float-mini-relay {
+  gap: 6px;
+  font-size: 10.5px;
+  line-height: 1.3;
+}
+
+/* ------------------------------------------------------ the two-lane agenda */
+
+/* The capsule's schedule rail.
+
+   It is a miniature timeline, not a second list: the left column is a single
+   vertical thread with a dot per row. Live rows use a filled accent dot with a
+   quiet pulse; the nearest departure uses a hollow ring; the rows beside it use
+   small dots. Tag, dot and title are three readings of one state so a glance can
+   stop at the dot column and still know "now" from "next" from "also next".
+
+   The rail only exists inside the floating card, so its rules are scoped to
+   `.ot-float-agenda*` and its size is driven by the row count instead of a
+   hard-coded height. */
+
+.ot-float-agenda {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+  margin-top: 2px;
+}
+
+/* The thread under the dots stops before the first and last marker, so it reads
+   as a path through the agenda rather than as a table border. */
+.ot-float-agenda::before {
+  content: "";
+  position: absolute;
+  left: 5.5px;
+  top: 10px;
+  bottom: 10px;
+  width: 1px;
+  background: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--ot-float-accent) 46%, transparent),
+    color-mix(in srgb, var(--ot-text-dim) 24%, transparent)
+  );
+  opacity: 0.62;
+  pointer-events: none;
+}
+
+.ot-float-agenda-row {
+  position: relative;
+  display: grid;
+  /* The last column is the reserved completion slot. `40px` is the width of the
+     `✓ 完成` pill, so the time and the pill can swap places without the title
+     column moving a pixel. Rows with a longer time (`明天 10:00`) grow that
+     column to the time's own width as before. */
+  grid-template-columns: 8px auto minmax(0, 1fr) minmax(40px, auto);
+  align-items: center;
+  column-gap: 4px;
+  min-width: 0;
+  padding: 2px 3px 2px 2px;
+  border-radius: 8px;
+  color: var(--ot-text);
+  font-size: 11px;
+  line-height: 1.42;
+  user-select: none;
+}
+
+/* The resting capsule is the compact edition: its rail uses 18.3 px rows and
+   1 px between them, so two rows cost 37.6 px rather than 40.2. That is a hair
+   roomier than the first dense pass (16.2 px rows, half a pixel apart) while
+   staying below the original 19.6 px rhythm. Everything is scoped to
+   `.ot-float-mini`; the expanded card keeps its 320 px room. Font sizes, tags,
+   times and hit targets are unchanged — only the air between them is. The
+   thread tracks the new row centres. */
+.ot-float-mini .ot-float-agenda {
+  gap: 1px;
+  margin-top: 0;
+}
+
+.ot-float-mini .ot-float-agenda::before {
+  top: 9px;
+  bottom: 9px;
+}
+
+.ot-float-mini .ot-float-agenda-row {
+  padding: 2px 3px 2px 2px;
+  line-height: 1.3;
+}
+
+/* Live rows sit on a faint accent wash; the nearest upcoming row gets a
+   quieter accent hint. Rows beside it stay plain so the primary answer is the
+   one the eye reaches first. */
+.ot-float-agenda-row[data-kind="current"] {
+  background: linear-gradient(
+    90deg,
+    color-mix(in srgb, var(--ot-float-accent) 14%, transparent),
+    color-mix(in srgb, var(--ot-float-accent) 3%, transparent)
+  );
+}
+
+.ot-float-agenda-row[data-kind="near"][data-relation="next"] {
+  background: color-mix(in srgb, var(--ot-float-accent) 7%, transparent);
+}
+
+.ot-float-agenda-dot {
+  position: relative;
+  z-index: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 8px;
+  height: 8px;
+  justify-self: center;
+}
+
+.ot-float-agenda-dot::before {
+  content: "";
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--ot-text-dim) 55%, transparent);
+  box-shadow: 0 0 0 2px var(--ot-overlay);
+}
+
+/* A live row: filled dot, a soft halo and one slow pulse. The animation is
+   decorative — when the user prefers reduced motion, the filled dot still says
+   "running" on its own. */
+.ot-float-agenda-row[data-kind="current"] .ot-float-agenda-dot::before {
+  width: 7px;
+  height: 7px;
+  background: var(--ot-float-accent);
+  box-shadow:
+    0 0 0 2px var(--ot-overlay),
+    0 0 0 4px color-mix(in srgb, var(--ot-float-accent) 17%, transparent);
+}
+
+.ot-float-agenda-row[data-kind="current"] .ot-float-agenda-dot::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border: 1px solid color-mix(in srgb, var(--ot-float-accent) 52%, transparent);
+  border-radius: 50%;
+  animation: ot-agenda-pulse 2.6s cubic-bezier(0.25, 0.9, 0.3, 1) infinite;
+}
+
+/* The next departure: hollow accent ring. The shape is the same as the ring on
+   the card and the notch on its dial, two sizes of one promise. */
+.ot-float-agenda-row[data-kind="near"][data-relation="next"] .ot-float-agenda-dot::before {
+  width: 8px;
+  height: 8px;
+  box-sizing: border-box;
+  background: var(--ot-overlay);
+  border: 1.6px solid var(--ot-float-accent);
+  box-shadow: 0 0 0 2px var(--ot-overlay);
+}
+
+.ot-float-agenda-row[data-kind="near"]:not([data-relation="next"]) .ot-float-agenda-dot::before {
+  width: 4px;
+  height: 4px;
+  background: color-mix(in srgb, var(--ot-float-accent) 58%, var(--ot-text-dim));
+}
+
+@keyframes ot-agenda-pulse {
+  0% { transform: scale(0.72); opacity: 0.72; }
+  65% { transform: scale(1.55); opacity: 0; }
+  100% { transform: scale(1.55); opacity: 0; }
+}
+
+.ot-float-agenda-tag {
+  flex: none;
+  min-width: 26px;
+  box-sizing: border-box;
+  padding: 0 3px;
+  border-radius: 5px;
+  background: color-mix(in srgb, var(--ot-text-dim) 10%, transparent);
+  color: var(--ot-text-dim);
+  font-size: 8.5px;
+  font-weight: 650;
+  line-height: 1.55;
+  letter-spacing: 0.03em;
+  text-align: center;
+  white-space: nowrap;
+}
+
+.ot-float-agenda-row[data-kind="current"] .ot-float-agenda-tag {
+  background: color-mix(in srgb, var(--ot-float-accent) 22%, transparent);
+  color: var(--ot-float-accent);
+}
+
+.ot-float-agenda-row[data-kind="near"][data-relation="next"] .ot-float-agenda-tag {
+  background: color-mix(in srgb, var(--ot-float-accent) 16%, transparent);
+  color: var(--ot-float-accent);
+}
+
+/* "同刻" / "重叠" / "紧接" are the neighbours, not the headline. A hint of the
+   secondary accent separates that group from the primary next row without
+   inventing a warning colour for an ordinary busy morning. */
+.ot-float-agenda-row[data-kind="near"]:not([data-relation="next"]) .ot-float-agenda-tag {
+  background: color-mix(in srgb, var(--ot-accent-2) 13%, transparent);
+  color: color-mix(in srgb, var(--ot-accent-2) 72%, var(--ot-text));
+}
+
+.ot-float-agenda-title {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 600;
+}
+
+.ot-float-agenda-row[data-kind="near"]:not([data-relation="next"]) .ot-float-agenda-title {
+  font-weight: 520;
+}
+
+.ot-float-agenda-time {
+  flex: none;
+  padding-left: 3px;
+  color: var(--ot-text-dim);
+  font-size: 9.5px;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.015em;
+  white-space: nowrap;
+}
+
+.ot-float-agenda-row[data-kind="current"] .ot-float-agenda-time {
+  color: color-mix(in srgb, var(--ot-float-accent) 68%, var(--ot-text-dim));
+}
+
+/* A quiet footnote instead of silently dropping the sixth row. The whole count
+   is in the tooltip and the open card has the complete list. */
+.ot-float-mini-more {
+  appearance: none;
+  align-self: flex-start;
+  max-width: 100%;
+  min-width: 0;
+  margin: 0;
+  padding: 1px 6px 1px 21px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--ot-float-accent);
+  font: inherit;
+  font-size: 9.5px;
+  line-height: 1.45;
+  cursor: pointer;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ot-float-mini-more:hover {
+  background: color-mix(in srgb, var(--ot-float-accent) 10%, transparent);
+}
+
+/* A running pomodoro still owns the headline. When agenda rows take over the
+   old grey meta line, this keeps the subject ("what am I focusing on?") in the
+   header without stealing a row from the schedule rail. */
+.ot-float-mini-focus {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--ot-text-dim);
+  font-size: 10.5px;
+  line-height: 1.35;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Once rows sit above the relay, a faint dashed rule marks the change from the
+   "now / next" rail to "after this run". Without rows the relay is still the
+   old direct third line. */
+.ot-float-mini.has-agenda .ot-float-mini-relay {
+  margin-top: 2px;
+  padding-top: 4px;
+  border-top: 1px dashed color-mix(in srgb, var(--ot-float-accent) 28%, var(--ot-border));
+}
+
+/* `课后` is a label and `19:10 示例活动甲` is the fact; drawing both as one grey
+   string made the label read as the start of a place name. The tag is the same
+   accent chip the expanded card uses for 跨天, one size down so the pill keeps a
+   single visual weight. */
+.ot-float-mini-relay {
+  display: flex;
+  align-items: baseline;
+  gap: 5px;
+  min-width: 0;
+  color: var(--ot-text-dim);
+  font-size: 10px;
+  line-height: 1.25;
+  /* The grip is the drag handle, so a press on this line must not select text
+     instead of doing nothing. */
+  user-select: none;
+}
+
+.ot-float-mini-relay-tag {
+  flex: none;
+  padding: 0 4px;
+  border-radius: 5px;
+  /* The card's own accent, not the theme ink: `--dsw-alias-brand-primary` is
+     `#0f1115` in this theme, and the tag came out grey. See `.ot-root`. */
+  background: color-mix(in srgb, var(--ot-float-accent) 14%, transparent);
+  color: var(--ot-float-accent);
+  font-size: 9px;
+  letter-spacing: 0.04em;
+}
+
+/* The items are one sentence: `19:10 示例活动甲 · 明天 09:00 示例实验`. It is
+   ellipsised rather than wrapped because a pill that grows a fourth line is no
+   longer a pill, and the title attribute carries the whole list instead. */
+.ot-float-mini-relay-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* ------------------------------------------------- the expanded card list */
+
+/* Where the run lets out. It sits *between* rows, not above the list: the rows
+   above it still belong to this run, the rows below are the rest of the day, and
+   the divider is the boundary statement. Same grammar as the card's 然后 rule —
+   a word centred in two fading rules — so it reads as a division of one list
+   rather than as the heading of a second one. */
+.ot-float-list-mark {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--ot-float-accent);
+  font-size: 10px;
+  letter-spacing: 0.06em;
+  white-space: nowrap;
+  user-select: none;
+}
+
+.ot-float-list-mark::before,
+.ot-float-list-mark::after {
+  content: "";
+  flex: 1;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, var(--ot-border), transparent);
+}
+
+/* The rows the relay names, marked once with the accent: enough to read "these
+   belong together" at a glance, quiet enough not to compete with the running
+   row's fill. The inset bar follows the row's 8 px radius. */
+.ot-float-row[data-relay="true"] {
+  background: color-mix(in srgb, var(--ot-float-accent) 9%, transparent);
+  box-shadow: inset 2px 0 0 color-mix(in srgb, var(--ot-float-accent) 62%, transparent);
+}
+
+/* ------------------------------------------------------- the next-up card */
+
+/* The lanes share one column so the relay can sit under all of them. As a direct
+   child of the row-shaped `.ot-next` it would be drawn beside the countdown — the
+   one place the strip is not allowed to be, because it is about the rows after
+   the run, not about the lane it would land in. */
+.ot-next-lanes {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.ot-next-relay {
+  display: flex;
+  align-items: baseline;
+  gap: 7px;
+  min-width: 0;
+  margin-top: 9px;
+  padding-top: 8px;
+  /* Accent-tinted rather than the theme's plain border: this rule says "past
+     here, not this run", and the neutral border was invisible on the light
+     theme's card at 1 px. */
+  border-top: 1px dashed color-mix(in srgb, var(--ot-float-accent) 32%, var(--ot-border));
+  color: var(--ot-text-dim);
+  font-size: 11.5px;
+}
+
+.ot-next-relay-tag {
+  flex: none;
+  padding: 0 6px;
+  border-radius: 5px;
+  background: color-mix(in srgb, var(--ot-float-accent) 13%, transparent);
+  color: var(--ot-float-accent);
+  font-size: 10px;
+  font-weight: 600;
+}
+
+.ot-next-relay-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* ------------------------------------------------- expanded card agenda */
+
+/* The open card shows every live row, not the capsule's five-row budget. The same
+   rail grammar (filled dots, 正在 tags, accent wash) carries over, with one more
+   pixel of type because there is a whole 320 px card to read it on. */
+.ot-float-agenda-expanded {
+  margin: 0 0 8px;
+  padding-bottom: 7px;
+  border-bottom: 1px dashed var(--ot-border);
+  gap: 2px;
+}
+
+.ot-float-agenda-expanded .ot-float-agenda-row {
+  padding: 3px 6px 3px 2px;
+  font-size: 11.5px;
+}
+
+/* Rows immediately around the next departure: a second, quieter accent from the
+   relay's palette. They share one left bar; the word pill only appears on rows
+   that are not the nearest one (which the top title already names). */
+.ot-float-row[data-near="true"] {
+  background: color-mix(in srgb, var(--ot-accent-2) 8%, transparent);
+  box-shadow: inset 2px 0 0 color-mix(in srgb, var(--ot-accent-2) 56%, transparent);
+}
+
+.ot-float-row-near-tag {
+  flex: none;
+  padding: 0 4px;
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--ot-accent-2) 16%, transparent);
+  color: color-mix(in srgb, var(--ot-accent-2) 74%, var(--ot-text));
+  font-size: 9px;
+  font-weight: 650;
+  line-height: 1.6;
+  white-space: nowrap;
+}
+
+/* ------------------------------------------------- next-up card extra lanes */
+
+/* The panel's NextCard follows the capsule: extra live rows sit under the
+   primary running lane, inside the "now" side of the divider, and the tight
+   neighbours sit under the next lane. Both use the same labels, one typographic
+   step quieter than the two headline lanes. */
+.ot-next-alsonow {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-top: 7px;
+  padding: 6px 8px;
+  border-left: 2px solid color-mix(in srgb, var(--ot-accent) 44%, transparent);
+  border-radius: 0 9px 9px 0;
+  background: color-mix(in srgb, var(--ot-accent) 5%, transparent);
+}
+
+.ot-next-side-row {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  column-gap: 7px;
+  min-width: 0;
+  font-size: 11.5px;
+  line-height: 1.45;
+}
+
+.ot-next-side-tag {
+  flex: none;
+  padding: 0 5px;
+  border-radius: 5px;
+  background: color-mix(in srgb, var(--ot-accent) 16%, transparent);
+  color: color-mix(in srgb, var(--ot-accent) 82%, var(--ot-text));
+  font-size: 9px;
+  font-weight: 650;
+  letter-spacing: 0.03em;
+  white-space: nowrap;
+}
+
+.ot-next-side-title {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 600;
+}
+
+.ot-next-side-time {
+  flex: none;
+  color: var(--ot-text-dim);
+  font-size: 10.5px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.ot-next-cluster {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-top: 8px;
+  padding: 7px 9px 8px;
+  border: 1px dashed color-mix(in srgb, var(--ot-accent-2) 30%, var(--ot-border));
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--ot-accent-2) 5%, transparent);
+}
+
+.ot-next-cluster-label {
+  color: color-mix(in srgb, var(--ot-accent-2) 76%, var(--ot-text));
+  font-size: 9.5px;
+  font-weight: 650;
+  letter-spacing: 0.1em;
+}
+
+.ot-next-cluster-row {
+  display: grid;
+  grid-template-columns: auto auto minmax(0, 1fr);
+  align-items: center;
+  column-gap: 7px;
+  min-width: 0;
+  font-size: 11.5px;
+  line-height: 1.45;
+}
+
+.ot-next-cluster-tag {
+  flex: none;
+  padding: 0 5px;
+  border-radius: 5px;
+  background: color-mix(in srgb, var(--ot-accent-2) 15%, transparent);
+  color: color-mix(in srgb, var(--ot-accent-2) 78%, var(--ot-text));
+  font-size: 9px;
+  font-weight: 650;
+  letter-spacing: 0.03em;
+  white-space: nowrap;
+}
+
+.ot-next-cluster-time {
+  flex: none;
+  color: var(--ot-text-dim);
+  font-size: 10.5px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.ot-next-cluster-title {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 600;
+}
+
+/* ------------------------------------------- marking a row complete */
+
+/* One gesture in three places: the capsule's rail, the open card's live rail and
+   the open card's upcoming list. Every actionable row keeps its existing structure
+   and gets an absolutely positioned hit button over it, so the whole row is the
+   target (the grip is still the only drag handle), the row's grid or flex columns
+   are untouched, and the action adds no width and no height.
+
+   The affordance reuses the right-hand column the row already has:
+
+     rest   ● 正在   示例报名               至 23:00
+     hover  ● 正在   示例报名              ✓ 完成
+
+   The time fades out under the pill, which sits in the space the time column
+   already reserves (`minmax(44px, auto)` on the rail, a 44 px minimum on the
+   list's relative-time span), so nothing shifts when it appears. The wash is the
+   success green the timeline's quick check uses — one action, one colour,
+   whichever surface it is on. */
+
+.ot-float-agenda-row[data-actionable="true"],
+.ot-float-row[data-actionable="true"] {
+  cursor: pointer;
+}
+
+/* The hit area's parent has to be the containing block for `inset: 0`. The rail
+   row already is `position: relative`; the list row is not, so state it here. */
+.ot-float-row {
+  position: relative;
+}
+
+/* Hover, keyboard focus and the in-flight pause all draw the same state. */
+.ot-float-agenda-row[data-actionable="true"]:hover,
+.ot-float-agenda-row[data-actionable="true"]:focus-within,
+.ot-float-agenda-row[data-busy="true"] {
+  background: linear-gradient(
+    90deg,
+    color-mix(in srgb, var(--ot-success) 16%, transparent),
+    color-mix(in srgb, var(--ot-success) 4%, transparent)
+  );
+  outline: 1px solid color-mix(in srgb, var(--ot-success) 36%, transparent);
+  outline-offset: -1px;
+}
+
+/* The list rows already own their background for 期间/relay; the hover wash
+   replaces it (the relay's left bar is a box-shadow and stays put). */
+.ot-float-row[data-actionable="true"]:hover,
+.ot-float-row[data-actionable="true"]:focus-within,
+.ot-float-row[data-busy="true"] {
+  background: color-mix(in srgb, var(--ot-success) 11%, transparent);
+  outline: 1px solid color-mix(in srgb, var(--ot-success) 36%, transparent);
+  outline-offset: -1px;
+}
+
+.ot-float-agenda-row[data-actionable="true"] .ot-float-agenda-time,
+.ot-float-row[data-actionable="true"] .ot-float-row-when {
+  transition: opacity 0.12s ease;
+}
+
+.ot-float-agenda-row[data-actionable="true"]:hover .ot-float-agenda-time,
+.ot-float-agenda-row[data-actionable="true"]:focus-within .ot-float-agenda-time,
+.ot-float-agenda-row[data-busy="true"] .ot-float-agenda-time,
+.ot-float-row[data-actionable="true"]:hover .ot-float-row-when,
+.ot-float-row[data-actionable="true"]:focus-within .ot-float-row-when,
+.ot-float-row[data-busy="true"] .ot-float-row-when {
+  opacity: 0;
+}
+
+/* The reserved column for the list's relative time: the pill is 44 px including
+   its border, so a short `就是现在` cannot be narrower than the button that takes
+   its place. */
+.ot-float-row-when {
+  flex: none;
+  min-width: 44px;
+  text-align: right;
+  white-space: nowrap;
+}
+
+/* The hit area. `inset: 0` covers the row without joining the grid or the flex
+   row; its only child is the pill, pinned to the same right edge the time used. */
+.ot-float-agenda-hit,
+.ot-float-row-hit {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.ot-float-agenda-hit {
+  padding-right: 5px;
+}
+
+/* The open card's live rail pads rows a pixel further on the right. */
+.ot-float-agenda-expanded .ot-float-agenda-hit {
+  padding-right: 6px;
+}
+
+.ot-float-row-hit {
+  padding-right: 8px;
+}
+
+.ot-float-agenda-hit:focus,
+.ot-float-row-hit:focus {
+  outline: none;
+}
+
+.ot-float-agenda-hit:focus-visible,
+.ot-float-row-hit:focus-visible {
+  outline: 2px solid color-mix(in srgb, var(--ot-success) 72%, var(--ot-text));
+  outline-offset: -2px;
+}
+
+.ot-float-agenda-hit[data-busy="true"],
+.ot-float-row-hit[data-busy="true"] {
+  cursor: progress;
+}
+
+/* The completion pill: the same tinted-tag grammar as 正在 / 课后, in the success
+   green of the timeline's quick check. Hidden at rest; crossfades in when the row
+   is hovered or focused, and stays for the in-flight pause. */
+.ot-float-done-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  flex: none;
+  padding: 1px 5px 1px 4px;
+  border: 1px solid color-mix(in srgb, var(--ot-success) 46%, transparent);
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--ot-success) 18%, var(--ot-overlay));
+  color: color-mix(in srgb, var(--ot-success) 86%, var(--ot-text));
+  font-size: 9.5px;
+  font-weight: 650;
+  line-height: 1.35;
+  letter-spacing: 0.01em;
+  white-space: nowrap;
+  opacity: 0;
+  transform: translateX(3px);
+  transition: opacity 0.14s ease, transform 0.14s ease;
+  pointer-events: none;
+}
+
+.ot-float-agenda-row[data-actionable="true"]:hover .ot-float-done-pill,
+.ot-float-agenda-row[data-actionable="true"]:focus-within .ot-float-done-pill,
+.ot-float-agenda-row[data-busy="true"] .ot-float-done-pill,
+.ot-float-row[data-actionable="true"]:hover .ot-float-done-pill,
+.ot-float-row[data-actionable="true"]:focus-within .ot-float-done-pill,
+.ot-float-row[data-busy="true"] .ot-float-done-pill,
+.ot-float-agenda-hit:active .ot-float-done-pill,
+.ot-float-row-hit:active .ot-float-done-pill {
+  opacity: 1;
+  transform: none;
+}
+
+/* While the request is in flight the check becomes a turning arrow. Same 10 px, so
+   the pill still fits its reserved column and the row cannot jump. */
+.ot-float-agenda-hit[data-busy="true"] .ot-float-done-pill svg,
+.ot-float-row-hit[data-busy="true"] .ot-float-done-pill svg {
+  animation: ot-float-done-spin 0.8s linear infinite;
+}
+
+@keyframes ot-float-done-spin {
+  to { transform: rotate(360deg); }
+}
+
+/* The visible "done" acknowledgement: a brief green halo around the card, by which
+   time the row has already left the rail and the clock has advanced to the next
+   commitment. A pseudo-element adds no height and no width. */
+.ot-float-mini.is-just-done::after,
+.ot-float-shell.is-just-done::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 4;
+  border: 2px solid var(--ot-success);
+  border-radius: inherit;
+  pointer-events: none;
+  animation: ot-float-done-glow 1.25s cubic-bezier(0.2, 0.8, 0.3, 1) both;
+}
+
+@keyframes ot-float-done-glow {
+  0% { opacity: 0; box-shadow: 0 0 0 0 color-mix(in srgb, var(--ot-success) 32%, transparent); }
+  16% { opacity: 0.95; }
+  60% { opacity: 0.55; }
+  100% { opacity: 0; box-shadow: 0 0 0 6px transparent; }
+}
+
+/* Out of flow, so it is never a grid item of the capsule or of the expanded card.
+   The sentence is what says "done, no longer tracking" to a screen reader. */
+.ot-float-live {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  border: 0;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ot-float-agenda-row[data-kind="current"] .ot-float-agenda-dot::after {
+    animation: none;
+    opacity: 0;
+  }
+}

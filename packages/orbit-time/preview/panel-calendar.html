@@ -1,0 +1,5768 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8" />
+<title>Orbit Time · 面板预览</title>
+<style>
+  /* Harness dark-theme token values, so the plugin's var() fallbacks resolve
+     exactly as they do in the app. */
+  :root {
+    --dsw-alias-bg-base: #0d0f14;
+    --dsw-alias-bg-layer-1: #161920;
+    --dsw-alias-bg-layer-2: #1d212a;
+    --dsw-alias-bg-overlay: rgba(20, 23, 30, 0.86);
+    --dsw-alias-border-l1: rgba(255, 255, 255, 0.09);
+    --dsw-alias-border-l2: rgba(255, 255, 255, 0.17);
+    --dsw-alias-brand-primary: #4d8dff;
+    --dsw-alias-label-primary: #f2f4f8;
+    --dsw-alias-label-secondary: #b7bfcc;
+    --dsw-alias-state-error-primary: #ff6b6b;
+    --dsw-alias-state-success-primary: #3fd18b;
+    --dsw-alias-state-warn-primary: #f0a83c;
+  }
+  html, body { margin: 0; height: 100%; background: #0d0f14; }
+  body { font-family: "Segoe UI Variable Text", "Segoe UI", "Microsoft YaHei UI", system-ui, sans-serif; }
+  /* The real main panel is roughly this wide next to the sidebar. */
+  .preview-frame { position: relative; width: 940px; height: 940px; margin: 0 auto; }
+  .preview-frame > .ot-root { position: relative; height: 940px; }
+  /* A screenshot is a still of the settled page. Headless Chrome writes the
+     frame while the entrance animations are still running, which is why a
+     capture used to come out washed out: the whole panel was caught at
+     partial opacity. Collapsing the durations lands on the final state. */
+  .ot-root *, .ot-root *::before, .ot-root *::after {
+    animation-duration: 0.001ms !important;
+    animation-delay: 0s !important;
+    transition-duration: 0.001ms !important;
+  }
+
+  /* ---- styles.css ---- */
+/** Orbit Time â€” dashboard styles.
+   Every colour resolves through a --dsw-alias-* theme token when the harness
+   provides one, and falls back to a self-contained palette otherwise, so the
+   panel reads correctly in both light and dark themes. */
+
+/* Theme tokens and typography ONLY.
+   
+   `.ot-root` is carried by every root this plugin draws, including the ones that
+   are *not* a page of their own: the reminder layer and the floating cards live
+   in the harness's `shell.overlay` layer. Those roots need the tokens and the
+   font; they must not need — or receive — the panel's own surface.
+   
+   This distinction is the whole of one bug: `.ot-root` used to also set
+   `height: 100%` and `background: var(--ot-bg)`. The reminder layer is
+   `position: fixed; inset: 0`, so every reminder painted the app's *base
+   background* over the entire window: the conversation, the sidebar and the
+   settings page vanished behind a blank sheet until the card timed out, and the
+   only thing left on screen was the card itself (plus the floating mini card,
+   which sat at a lower z-index and was painted over). In the dark theme the sheet
+   was the same colour as the app, which is why it only ever showed up on a light
+   theme. A prompt may cover its own corner of the screen; it may not cover the
+   app it belongs to.
+   
+   So: tokens and type here, the column-filling surface in `.ot-panel` below, and
+   every overlay root keeps its own explicit background, size and stacking. */
+.ot-root {
+  --ot-accent: var(--dsw-alias-brand-primary, #4d8dff);
+  --ot-accent-2: #a970ff;
+  --ot-accent-3: #38d6c4;
+  --ot-bg: var(--dsw-alias-bg-base, #0f1116);
+  --ot-layer-1: var(--dsw-alias-bg-layer-1, #171a21);
+  --ot-layer-2: var(--dsw-alias-bg-layer-2, #1e222b);
+  --ot-overlay: var(--dsw-alias-bg-overlay, rgba(22, 25, 33, 0.86));
+  --ot-border: var(--dsw-alias-border-l1, rgba(255, 255, 255, 0.09));
+  --ot-border-strong: var(--dsw-alias-border-l2, rgba(255, 255, 255, 0.16));
+  --ot-text: var(--dsw-alias-label-primary, #f2f4f8);
+  --ot-text-dim: var(--dsw-alias-label-secondary, #b9c0cd);
+  --ot-warn: var(--dsw-alias-state-warn-primary, #f0a83c);
+  --ot-danger: var(--dsw-alias-state-error-primary, #ff6b6b);
+  --ot-success: var(--dsw-alias-state-success-primary, #3fd18b);
+  --ot-idle: var(--dsw-alias-state-idle-primary, #6b7280);
+  /**
+   * The floating card's annotation accent — not the theme's `brand-primary`.
+   *
+   * DSH maps `--dsw-alias-brand-primary` to the theme's *ink*
+   * (`--dsw-static-neutral-bluish-1000`, `#0f1115` in light / `#f9fafb` in dark),
+   * because that token backs primary buttons. Using it for a 10 px label made
+   * `后开始` the exact same colour as the number it describes, and tinted the
+   * `课后` tag grey — the card's annotation lost the hue the previews showed.
+   * The card keeps its own accent: the plugin blue pulled toward the theme's text
+   * colour, so it stays legible on both themes (deep blue on light, light blue on
+   * dark) and does not move with the button palette.
+   */
+  --ot-float-accent: color-mix(in srgb, #4d8dff 66%, var(--ot-text));
+  --ot-shadow: 0 12px 34px rgba(0, 0, 0, 0.28);
+  --ot-radius: 14px;
+  --ot-radius-sm: 10px;
+
+  color: var(--ot-text);
+  font-family: "Segoe UI Variable Text", "Segoe UI", "Microsoft YaHei UI", system-ui, -apple-system, sans-serif;
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+/* The panel surface: a page that owns the column the harness gives it, and the
+   only root that paints the app background. The dashboard and the settings view
+   carry it; the overlay roots deliberately do not. */
+.ot-panel {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+  overflow: hidden;
+  background: var(--ot-bg);
+}
+
+.ot-root *,
+.ot-root *::before,
+.ot-root *::after {
+  box-sizing: border-box;
+}
+
+.ot-root button {
+  font-family: inherit;
+  font-size: inherit;
+  color: inherit;
+}
+
+.ot-root input,
+.ot-root select,
+.ot-root textarea {
+  font-family: inherit;
+  font-size: inherit;
+}
+
+/* ---------------------------------------------------------------- ambience */
+
+.ot-aurora {
+  position: absolute;
+  inset: -40% -20% auto -20%;
+  height: 70%;
+  pointer-events: none;
+  opacity: 0.5;
+  filter: blur(60px);
+  background:
+    radial-gradient(38% 60% at 18% 30%, color-mix(in srgb, var(--ot-accent) 55%, transparent), transparent 70%),
+    radial-gradient(34% 55% at 62% 20%, color-mix(in srgb, var(--ot-accent-2) 48%, transparent), transparent 72%),
+    radial-gradient(30% 50% at 88% 44%, color-mix(in srgb, var(--ot-accent-3) 40%, transparent), transparent 70%);
+  animation: ot-drift 26s ease-in-out infinite alternate;
+  z-index: 0;
+}
+
+@keyframes ot-drift {
+  0% { transform: translate3d(-3%, -2%, 0) scale(1); }
+  50% { transform: translate3d(3%, 2%, 0) scale(1.08); }
+  100% { transform: translate3d(-2%, 3%, 0) scale(1.03); }
+}
+
+/* ------------------------------------------------------------------ header */
+
+.ot-header {
+  position: relative;
+  z-index: 2;
+  flex: none;
+  padding: 14px 18px 10px;
+  border-bottom: 1px solid var(--ot-border);
+}
+
+.ot-headrow {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+}
+
+.ot-title {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 650;
+  letter-spacing: 0.01em;
+  background: linear-gradient(96deg, var(--ot-text) 12%, var(--ot-accent) 60%, var(--ot-accent-2) 96%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+.ot-subtitle {
+  color: var(--ot-text-dim);
+  font-size: 12px;
+}
+
+.ot-headspace {
+  flex: 1;
+}
+
+.ot-headmeta {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.ot-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 24px;
+  padding: 0 9px;
+  border: 1px solid var(--ot-border);
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--ot-layer-2) 72%, transparent);
+  color: var(--ot-text-dim);
+  font-size: 11.5px;
+  white-space: nowrap;
+}
+
+.ot-chip strong {
+  color: var(--ot-text);
+  font-weight: 600;
+}
+
+.ot-chip-owner {
+  border-color: color-mix(in srgb, var(--ot-accent) 42%, transparent);
+  color: color-mix(in srgb, var(--ot-accent) 82%, var(--ot-text));
+}
+
+.ot-chip-live::before {
+  content: "";
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--ot-success);
+  box-shadow: 0 0 0 0 color-mix(in srgb, var(--ot-success) 60%, transparent);
+  animation: ot-pulse 2.4s ease-out infinite;
+}
+
+.ot-chip-warn::before {
+  background: var(--ot-warn);
+  animation: none;
+}
+
+/* --------------------------------------------------------- segmented control */
+
+/* Three mutually exclusive choices (å®Œæ•´èƒ¶å›Š / æœ€å°åœ†ç‚¹ / å…³é—­) read better as one
+   control than as three unrelated buttons, and the sliding highlight makes the
+   current state obvious at a glance. */
+.ot-seg {
+  position: relative;
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: 1fr;
+  gap: 4px;
+  padding: 3px;
+  border: 1px solid var(--ot-border);
+  border-radius: 11px;
+  background: color-mix(in srgb, var(--ot-layer-2) 70%, transparent);
+}
+
+.ot-seg-item {
+  appearance: none;
+  border: 0;
+  border-radius: 8px;
+  padding: 7px 10px;
+  background: transparent;
+  color: var(--ot-text-dim);
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+  transition:
+    background 0.22s cubic-bezier(0.2, 0.9, 0.25, 1),
+    color 0.22s ease,
+    transform 0.22s cubic-bezier(0.2, 0.9, 0.25, 1);
+}
+
+.ot-seg-item:hover:not(:disabled) {
+  color: var(--ot-text);
+  background: color-mix(in srgb, var(--ot-text) 6%, transparent);
+}
+
+.ot-seg-item:active:not(:disabled) {
+  transform: scale(0.97);
+}
+
+.ot-seg-item.is-active {
+  color: #fff;
+  background: linear-gradient(135deg, var(--ot-accent), var(--ot-accent-2));
+  box-shadow: 0 4px 14px color-mix(in srgb, var(--ot-accent) 35%, transparent);
+}
+
+.ot-seg-item:disabled {
+  cursor: default;
+  opacity: 0.6;
+}
+
+.ot-seg-item:focus-visible {
+  outline: 2px solid color-mix(in srgb, var(--ot-accent) 60%, transparent);
+  outline-offset: 1px;
+}
+
+@keyframes ot-pulse {
+  0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--ot-success) 55%, transparent); }
+  70% { box-shadow: 0 0 0 7px transparent; }
+  100% { box-shadow: 0 0 0 0 transparent; }
+}
+
+/* -------------------------------------------------------------------- tabs */
+
+.ot-tabs {
+  position: relative;
+  z-index: 2;
+  flex: none;
+  display: flex;
+  gap: 4px;
+  padding: 10px 14px 0;
+}
+
+.ot-tab {
+  position: relative;
+  border: 0;
+  background: transparent;
+  padding: 7px 12px 9px;
+  border-radius: 9px 9px 0 0;
+  color: var(--ot-text-dim);
+  cursor: pointer;
+  transition: color 0.18s ease, background 0.18s ease, transform 0.18s ease;
+}
+
+.ot-tab:hover {
+  color: var(--ot-text);
+  background: color-mix(in srgb, var(--ot-layer-2) 60%, transparent);
+}
+
+.ot-tab:active {
+  transform: translateY(1px);
+}
+
+.ot-tab[data-active="true"] {
+  color: var(--ot-text);
+  font-weight: 600;
+}
+
+.ot-tab[data-active="true"]::after {
+  content: "";
+  position: absolute;
+  left: 8px;
+  right: 8px;
+  bottom: 1px;
+  height: 2px;
+  border-radius: 2px;
+  background: linear-gradient(90deg, var(--ot-accent), var(--ot-accent-2));
+  animation: ot-grow 0.32s cubic-bezier(0.2, 0.9, 0.2, 1);
+}
+
+@keyframes ot-grow {
+  from { transform: scaleX(0.2); opacity: 0; }
+  to { transform: scaleX(1); opacity: 1; }
+}
+
+.ot-badge {
+  display: inline-block;
+  min-width: 17px;
+  margin-left: 6px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--ot-accent) 24%, transparent);
+  color: color-mix(in srgb, var(--ot-accent) 88%, var(--ot-text));
+  font-size: 10.5px;
+  font-weight: 600;
+  text-align: center;
+}
+
+/* ------------------------------------------------------------------- body */
+
+.ot-body {
+  position: relative;
+  z-index: 1;
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  padding: 14px 16px 22px;
+  scrollbar-width: thin;
+  scrollbar-color: var(--ot-border-strong) transparent;
+}
+
+.ot-body::-webkit-scrollbar {
+  width: 9px;
+}
+
+.ot-body::-webkit-scrollbar-thumb {
+  background: var(--ot-border-strong);
+  border-radius: 999px;
+  border: 2px solid transparent;
+  background-clip: content-box;
+}
+
+.ot-view {
+  animation: ot-fade-up 0.28s cubic-bezier(0.2, 0.85, 0.25, 1);
+}
+
+@keyframes ot-fade-up {
+  from { opacity: 0; transform: translateY(8px); }
+  to { opacity: 1; transform: none; }
+}
+
+/* -------------------------------------------------------------- crash card */
+
+/* Shown in place of a surface whose render threw. Deliberately loud: the
+   alternative is a blank window and a console nobody opens.
+
+   It fills the slot it replaces without painting one: `min-height` (not
+   `height`) keeps it centred in a column that has a height, and collapses to its
+   own content in the overlay layer, whose wrapper is an auto-height box. A crash
+   card is a card; it is not allowed to blank the app either. */
+.ot-crash {
+  position: relative;
+  display: grid;
+  place-items: center;
+  min-height: 100%;
+  padding: 24px;
+}
+
+.ot-crash-card {
+  position: relative;
+  z-index: 1;
+  max-width: 560px;
+  padding: 18px;
+  border: 1px solid color-mix(in srgb, var(--ot-danger) 42%, var(--ot-border));
+  border-radius: var(--ot-radius);
+  background: linear-gradient(160deg, color-mix(in srgb, var(--ot-layer-1) 96%, transparent), color-mix(in srgb, var(--ot-danger) 12%, transparent));
+  box-shadow: var(--ot-shadow);
+}
+
+.ot-crash-card h2 {
+  margin: 0 0 6px;
+  font-size: 15px;
+  font-weight: 650;
+}
+
+.ot-crash-msg {
+  margin: 10px 0 0;
+  padding: 9px 11px;
+  border-radius: 9px;
+  background: color-mix(in srgb, #000 34%, transparent);
+  color: color-mix(in srgb, var(--ot-danger) 80%, var(--ot-text));
+  font-family: Consolas, "Cascadia Mono", monospace;
+  font-size: 11.5px;
+  line-height: 1.55;
+  white-space: pre-wrap;
+  overflow-x: auto;
+}
+
+.ot-crash-actions {
+  display: flex;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.ot-crash details {
+  margin-top: 10px;
+  color: var(--ot-text-dim);
+  font-size: 11.5px;
+}
+
+.ot-crash summary {
+  cursor: pointer;
+}
+
+/* ---------------------------------------------------------------- surfaces */
+
+.ot-card {
+  position: relative;
+  border: 1px solid var(--ot-border);
+  border-radius: var(--ot-radius);
+  background: linear-gradient(160deg, color-mix(in srgb, var(--ot-layer-1) 96%, transparent), color-mix(in srgb, var(--ot-layer-2) 80%, transparent));
+  box-shadow: var(--ot-shadow);
+  overflow: hidden;
+}
+
+.ot-card-pad {
+  padding: 14px;
+}
+
+.ot-card-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 10px;
+  font-size: 12px;
+  font-weight: 650;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--ot-text-dim);
+}
+
+.ot-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: linear-gradient(120deg, var(--ot-accent), var(--ot-accent-2));
+}
+
+.ot-grid {
+  display: grid;
+  gap: 12px;
+}
+
+.ot-grid-2 {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.ot-grid-4 {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+
+@media (max-width: 720px) {
+  .ot-grid-4 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+@media (max-width: 460px) {
+  .ot-grid-2, .ot-grid-4 { grid-template-columns: minmax(0, 1fr); }
+}
+
+/* -------------------------------------------------------------- stat chips */
+
+.ot-stat {
+  position: relative;
+  padding: 12px 13px;
+  border: 1px solid var(--ot-border);
+  border-radius: var(--ot-radius-sm);
+  background: color-mix(in srgb, var(--ot-layer-1) 88%, transparent);
+  overflow: hidden;
+  transition: transform 0.22s cubic-bezier(0.2, 0.9, 0.25, 1), border-color 0.22s ease;
+}
+
+.ot-stat:hover {
+  transform: translateY(-2px);
+  border-color: color-mix(in srgb, var(--ot-accent) 34%, var(--ot-border));
+}
+
+.ot-stat::after {
+  content: "";
+  position: absolute;
+  right: -30px;
+  top: -30px;
+  width: 76px;
+  height: 76px;
+  border-radius: 50%;
+  background: radial-gradient(circle, color-mix(in srgb, var(--ot-accent) 26%, transparent), transparent 68%);
+  pointer-events: none;
+}
+
+.ot-stat-label {
+  color: var(--ot-text-dim);
+  font-size: 11.5px;
+}
+
+.ot-stat-value {
+  margin-top: 3px;
+  font-size: 21px;
+  font-weight: 660;
+  letter-spacing: -0.01em;
+  font-variant-numeric: tabular-nums;
+}
+
+.ot-stat-foot {
+  margin-top: 2px;
+  color: var(--ot-text-dim);
+  font-size: 11px;
+}
+
+/* ------------------------------------------------------------------- next */
+
+.ot-next {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 15px 16px;
+}
+
+/* Two lanes: what is happening, then what is next. Stacked, not side by side —
+   at the panel's real width two columns turn both titles into ellipses, which
+   is exactly the information the card exists to carry. */
+.ot-next-both {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 0;
+  padding-top: 12px;
+  padding-bottom: 12px;
+}
+
+.ot-next-lane {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  /* The lane is a *row* inside a stacked card, so it has to claim the full width
+     and be allowed to shrink. Without `width: 100%` the flex child sizes to its
+     content, so the text column and the countdown drifted apart as the panel got
+     narrower — the numbers sat right where the text ended instead of in a
+     consistent right-hand column. */
+  width: 100%;
+  min-width: 0;
+}
+
+/* The text column is the one that gives way when space runs out; the countdown
+   never shrinks below its content, which is why it is the one that stays put. */
+.ot-next-lane > .ot-next-main {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+/* The running lane is the quieter of the two: it is context, not a call to act.
+   The next lane is what the eye should land on. */
+.ot-next-lane[data-kind="current"] .ot-next-title {
+  color: color-mix(in srgb, var(--ot-text) 82%, transparent);
+}
+
+.ot-next-lane[data-kind="current"] .ot-countdown-value {
+  font-size: 21px;
+  background: none;
+  color: color-mix(in srgb, var(--ot-accent) 62%, var(--ot-text-dim));
+  -webkit-text-fill-color: currentColor;
+}
+
+.ot-next-both .ot-next-lane + .ot-next-divide + .ot-next-lane {
+  padding-top: 10px;
+}
+
+.ot-next-divide {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 9px 0 2px;
+  color: var(--ot-text-dim);
+  font-size: 10.5px;
+  letter-spacing: 0.08em;
+}
+
+.ot-next-divide::before,
+.ot-next-divide::after {
+  content: "";
+  flex: 1;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, var(--ot-border), transparent);
+}
+
+.ot-next-divide span {
+  flex: none;
+}
+
+.ot-next-main {
+  min-width: 0;
+  flex: 1;
+}
+
+.ot-next-time {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  font-variant-numeric: tabular-nums;
+}
+
+.ot-next-start {
+  font-size: 24px;
+  font-weight: 680;
+  letter-spacing: -0.02em;
+}
+
+/* The end time beside the start: smaller, dimmer, and only when there is one. */
+.ot-next-sep {
+  color: var(--ot-text-dim);
+  font-size: 12.5px;
+  font-weight: 600;
+}
+
+.ot-next-count {
+  color: color-mix(in srgb, var(--ot-accent) 84%, var(--ot-text));
+  font-size: 12.5px;
+  font-weight: 600;
+}
+
+/* A row the user corrected says so here too: the card is where a wrong time is
+   first noticed, so the badge that explains it belongs here as well. */
+.ot-next-edited {
+  padding: 0 6px;
+  border-radius: 5px;
+  background: color-mix(in srgb, var(--ot-accent-3) 20%, transparent);
+  color: color-mix(in srgb, var(--ot-accent-3) 84%, var(--ot-text));
+  font-size: 10.5px;
+  font-weight: 600;
+}
+
+.ot-next-title {
+  margin-top: 2px;
+  font-size: 14.5px;
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ot-next-meta {
+  margin-top: 3px;
+  color: var(--ot-text-dim);
+  font-size: 11.5px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ot-countdown {
+  flex: none;
+  text-align: right;
+  /* A floor keeps the right-hand column in the same place across both lanes and
+     across days: "1 天 5 小时" is much wider than "23:40", and without it the
+     number column jittered left and right as rows changed. */
+  min-width: 96px;
+}
+
+.ot-countdown-value {
+  font-size: 26px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  /* "5 天 3 小时" is one statement; wrapped between 天 and 小时 it reads as two. */
+  white-space: nowrap;
+  letter-spacing: -0.02em;
+  background: linear-gradient(120deg, var(--ot-accent), var(--ot-accent-3));
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+/* The two-unit form ("1 天 5 小时") is much longer than a clock. At 26 px it
+   dominated the card and pushed the title into an ellipsis, so it steps down —
+   it is still the largest thing on the right, just not louder than the event. */
+.ot-countdown-long .ot-countdown-value {
+  font-size: 20px;
+  letter-spacing: -0.01em;
+}
+
+/* An open-ended row has no finish line, so the number is "how long it has been
+   running" — the opposite direction from every other countdown on this card.
+   Muted, because it is a fact rather than a deadline. */
+.ot-countdown-open .ot-countdown-value {
+  background: none;
+  color: var(--ot-text-dim);
+  -webkit-text-fill-color: currentColor;
+  font-size: 22px;
+}
+
+.ot-countdown-label {
+  color: var(--ot-text-dim);
+  font-size: 11px;
+}
+
+.ot-progress {
+  position: relative;
+  height: 3px;
+  margin-top: 10px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--ot-text) 10%, transparent);
+  overflow: hidden;
+}
+
+.ot-progress > i {
+  position: absolute;
+  inset: 0 auto 0 0;
+  border-radius: inherit;
+  background: linear-gradient(90deg, var(--ot-accent), var(--ot-accent-2));
+  transition: width 0.6s cubic-bezier(0.25, 0.9, 0.3, 1);
+}
+
+/* ---------------------------------------------------------------- pomodoro */
+
+.ot-pomo {
+  display: grid;
+  grid-template-columns: minmax(0, 220px) minmax(0, 1fr);
+  gap: 18px;
+  align-items: center;
+}
+
+@media (max-width: 620px) {
+  .ot-pomo { grid-template-columns: minmax(0, 1fr); justify-items: center; }
+}
+
+.ot-ring {
+  position: relative;
+  width: 208px;
+  height: 208px;
+  flex: none;
+}
+
+.ot-ring-svg {
+  width: 100%;
+  height: 100%;
+  transform: rotate(-90deg);
+}
+
+.ot-ring-track {
+  fill: none;
+  stroke: color-mix(in srgb, var(--ot-text) 9%, transparent);
+  stroke-width: 10;
+}
+
+.ot-ring-arc {
+  fill: none;
+  stroke: url(#ot-ring-gradient);
+  stroke-width: 10;
+  stroke-linecap: round;
+  transition: stroke-dashoffset 0.95s linear;
+  filter: drop-shadow(0 0 6px color-mix(in srgb, var(--ot-accent) 45%, transparent));
+}
+
+.ot-ring-break .ot-ring-arc {
+  stroke: url(#ot-ring-gradient-break);
+}
+
+/* One cell of the day ring. The stroke itself is inline (it carries the
+   per-instance gradient id), so this only owns the shape: same width as the arc,
+   rounded ends, counted instead of filled. `now` is drawn dimmed because the day
+   it is in is not over. */
+.ot-ring-seg {
+  fill: none;
+  stroke-linecap: round;
+  transition: opacity 0.3s ease;
+}
+
+.ot-ring-seg-now {
+  opacity: 0.4;
+}
+
+/* A row that begins inside the block in progress: a cut in the track with the
+   mark sitting inside it. It shares the arc's accent because it is the same kind
+   of thing — your schedule — just ahead of it. The glow is what makes a 4 px
+   notch readable on a 34 px ring. */
+.ot-ring-mark-cut {
+  stroke: var(--ot-overlay);
+}
+
+.ot-ring-mark {
+  stroke: var(--ot-accent);
+  stroke-linecap: round;
+  filter: drop-shadow(0 0 3px color-mix(in srgb, var(--ot-accent) 55%, transparent));
+}
+
+.ot-ring-center {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+}
+
+.ot-ring-time {
+  font-size: 40px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.03em;
+}
+
+/* A day-scale countdown is a phrase, not a clock: `3 天 14 小时` at 40 px runs past
+   the 138 px ring and clips mid-word. Stepping down keeps it inside the circle and
+   keeps it subordinate to the caption that explains it — the same trade the
+   next-up card makes with `.ot-countdown-long`. */
+/* Two classes, not one: `.ot-float-time` sets 30 px and is declared later in this
+   file, so the step-down never applied to the floating ring and a day count was
+   drawn at the clock size — `1 天 22 小时` broke between `22` and `小时`. */
+.ot-ring-time.ot-ring-time-day,
+.ot-ring-time.ot-ring-time-word {
+  font-size: 21px;
+  letter-spacing: -0.01em;
+  line-height: 1.15;
+  max-width: 116px;
+  text-align: center;
+  /* One line, always. The host's sentence form (`22 小时 28 分`) is too wide for
+     the 138 px hole, and `text-wrap: balance` broke it inside a word as
+     `22 小` / `时 28 分`. The card now draws the compact form (`22时28分`) and
+     this rule makes sure a font that is a few pixels wider still cannot wrap it. */
+  white-space: nowrap;
+}
+
+.ot-ring-phase {
+  color: var(--ot-text-dim);
+  font-size: 12px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.ot-ring-subject {
+  /* The hole is ~118 px wide; 150 allowed the span title to paint over the track. */
+  max-width: 118px;
+  color: var(--ot-text-dim);
+  font-size: 11.5px;
+  text-align: center;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ot-ring.running .ot-ring-center::after {
+  content: "";
+  position: absolute;
+  inset: 26px;
+  border-radius: 50%;
+  border: 1px solid color-mix(in srgb, var(--ot-accent) 26%, transparent);
+  animation: ot-breathe 3.6s ease-in-out infinite;
+  pointer-events: none;
+}
+
+@keyframes ot-breathe {
+  0%, 100% { transform: scale(0.97); opacity: 0.35; }
+  50% { transform: scale(1.04); opacity: 0.85; }
+}
+
+.ot-pomo-side {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+}
+
+.ot-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.ot-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: 32px;
+  padding: 0 13px;
+  border: 1px solid var(--ot-border);
+  border-radius: 9px;
+  background: color-mix(in srgb, var(--ot-layer-2) 78%, transparent);
+  color: var(--ot-text);
+  cursor: pointer;
+  white-space: nowrap;
+  transition: transform 0.16s cubic-bezier(0.2, 0.9, 0.25, 1), background 0.18s ease, border-color 0.18s ease, box-shadow 0.18s ease;
+}
+
+.ot-btn:hover:not(:disabled) {
+  transform: translateY(-1px);
+  border-color: color-mix(in srgb, var(--ot-accent) 40%, var(--ot-border));
+  background: color-mix(in srgb, var(--ot-accent) 14%, var(--ot-layer-2));
+  box-shadow: 0 6px 16px color-mix(in srgb, var(--ot-accent) 16%, transparent);
+}
+
+.ot-btn:active:not(:disabled) {
+  transform: translateY(0) scale(0.985);
+}
+
+.ot-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.ot-btn-primary {
+  border-color: transparent;
+  background: linear-gradient(120deg, var(--ot-accent), var(--ot-accent-2));
+  color: #fff;
+  font-weight: 600;
+}
+
+.ot-btn-primary:hover:not(:disabled) {
+  background: linear-gradient(120deg, var(--ot-accent), var(--ot-accent-2));
+  box-shadow: 0 8px 22px color-mix(in srgb, var(--ot-accent) 34%, transparent);
+}
+
+.ot-btn-ghost {
+  border-color: transparent;
+  background: transparent;
+  color: var(--ot-text-dim);
+}
+
+.ot-btn-ghost:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--ot-text) 8%, transparent);
+  color: var(--ot-text);
+  box-shadow: none;
+}
+
+.ot-btn-sm {
+  height: 26px;
+  padding: 0 9px;
+  font-size: 11.5px;
+  border-radius: 7px;
+}
+
+.ot-btn-icon {
+  width: 30px;
+  padding: 0;
+}
+
+.ot-rounds {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.ot-round {
+  width: 11px;
+  height: 11px;
+  border-radius: 50%;
+  border: 1px solid var(--ot-border-strong);
+  transition: background 0.3s ease, transform 0.3s ease, border-color 0.3s ease;
+}
+
+.ot-round[data-done="true"] {
+  border-color: transparent;
+  background: linear-gradient(120deg, var(--ot-accent), var(--ot-accent-2));
+  transform: scale(1.12);
+}
+
+.ot-round[data-current="true"] {
+  border-color: color-mix(in srgb, var(--ot-accent) 70%, transparent);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--ot-accent) 18%, transparent);
+}
+
+.ot-field {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.ot-field-label {
+  min-width: 92px;
+  color: var(--ot-text-dim);
+  font-size: 12px;
+}
+
+.ot-input {
+  flex: 1;
+  min-width: 0;
+  height: 32px;
+  padding: 0 10px;
+  border: 1px solid var(--ot-border);
+  border-radius: 9px;
+  background: color-mix(in srgb, var(--ot-bg) 60%, transparent);
+  color: var(--ot-text);
+  outline: none;
+  transition: border-color 0.18s ease, box-shadow 0.18s ease;
+}
+
+.ot-input:focus {
+  border-color: color-mix(in srgb, var(--ot-accent) 56%, transparent);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--ot-accent) 15%, transparent);
+}
+
+.ot-input-num {
+  width: 74px;
+  flex: none;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---------------------------------------------------------------- timeline */
+
+.ot-daybar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.ot-daylist {
+  display: flex;
+  gap: 6px;
+  overflow-x: auto;
+  padding-bottom: 2px;
+  scrollbar-width: none;
+}
+
+.ot-daylist::-webkit-scrollbar { display: none; }
+
+.ot-daychip {
+  flex: none;
+  min-width: 46px;
+  padding: 6px 8px;
+  border: 1px solid var(--ot-border);
+  border-radius: 10px;
+  background: transparent;
+  color: var(--ot-text-dim);
+  cursor: pointer;
+  text-align: center;
+  transition: all 0.2s cubic-bezier(0.2, 0.9, 0.25, 1);
+}
+
+.ot-daychip:hover {
+  transform: translateY(-1px);
+  color: var(--ot-text);
+  border-color: var(--ot-border-strong);
+}
+
+.ot-daychip[data-active="true"] {
+  border-color: transparent;
+  background: linear-gradient(140deg, color-mix(in srgb, var(--ot-accent) 26%, transparent), color-mix(in srgb, var(--ot-accent-2) 20%, transparent));
+  color: var(--ot-text);
+  font-weight: 600;
+}
+
+.ot-daychip b {
+  display: block;
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+}
+
+.ot-daychip span {
+  font-size: 10.5px;
+}
+
+.ot-daychip i {
+  display: inline-block;
+  width: 4px;
+  height: 4px;
+  margin-top: 3px;
+  border-radius: 50%;
+  background: var(--ot-accent);
+}
+
+/* ------------------------------------------------- multi-day task row */
+
+/* Pinned above the day's rows, outside the filter: a run that started yesterday
+   is the context the day sits in, not a row you hide. */
+.ot-spans {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.ot-span {
+  padding: 9px 11px;
+  border: 1px solid color-mix(in srgb, var(--ot-accent) 28%, var(--ot-border));
+  border-radius: var(--ot-radius);
+  background: linear-gradient(100deg, color-mix(in srgb, var(--ot-accent) 10%, transparent), color-mix(in srgb, var(--ot-accent-2) 6%, transparent));
+}
+
+/* The last day is the one that has to shout: everything else is "in progress". */
+.ot-span[data-last="true"] {
+  border-color: color-mix(in srgb, var(--ot-warn) 46%, var(--ot-border));
+  background: linear-gradient(100deg, color-mix(in srgb, var(--ot-warn) 12%, transparent), color-mix(in srgb, var(--ot-warn) 4%, transparent));
+}
+
+.ot-span-main {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-width: 0;
+}
+
+.ot-span-tag {
+  flex: none;
+  padding: 2px 7px;
+  border: 1px solid color-mix(in srgb, var(--ot-accent) 32%, transparent);
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--ot-layer-1) 80%, transparent);
+  color: color-mix(in srgb, var(--ot-accent) 84%, var(--ot-text));
+  font-size: 9.5px;
+  letter-spacing: 0.04em;
+}
+
+.ot-span-title {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 13.5px;
+  font-weight: 650;
+}
+
+.ot-span-chip {
+  flex: none;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--ot-layer-1) 82%, transparent);
+  color: var(--ot-text-dim);
+  font-size: 10.5px;
+  font-variant-numeric: tabular-nums;
+}
+
+.ot-span-when {
+  flex: none;
+  color: var(--ot-text-dim);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+
+/* The clock a multi-day task keeps, when it keeps one. */
+.ot-span-window {
+  color: color-mix(in srgb, var(--ot-accent) 80%, var(--ot-text));
+  background: color-mix(in srgb, var(--ot-accent) 12%, transparent);
+  font-variant-numeric: tabular-nums;
+}
+
+/* A multi-day task's daily window in the hour list: booked time, but not a row
+   you can tick off — the task itself is completed from the band above. */
+.ot-ev-span .ot-ev-time {
+  color: color-mix(in srgb, var(--ot-accent) 70%, var(--ot-text-dim));
+}
+
+.ot-ev-span-card {
+  border-style: dashed;
+  border-color: color-mix(in srgb, var(--ot-accent) 34%, var(--ot-border));
+  background: color-mix(in srgb, var(--ot-accent) 7%, transparent);
+}
+
+.ot-ev-span[data-last="true"] .ot-ev-span-card {
+  border-color: color-mix(in srgb, var(--ot-warn) 40%, var(--ot-border));
+  background: color-mix(in srgb, var(--ot-warn) 8%, transparent);
+}
+
+.ot-tag-span {
+  color: color-mix(in srgb, var(--ot-accent) 82%, var(--ot-text));
+  background: color-mix(in srgb, var(--ot-accent) 12%, transparent);
+}
+
+/* The badge on a row a repeating rule wrote: "there is more of this coming". */
+.ot-tag-series {
+  color: color-mix(in srgb, var(--ot-accent-3) 80%, var(--ot-text));
+  background: color-mix(in srgb, var(--ot-accent-3) 14%, transparent);
+}
+
+/* The same day-beads the ring draws, laid flat. One motif, two geometries. */
+.ot-span-dots {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 4px;
+}
+
+.ot-span-dot {
+  width: 7px;
+  height: 7px;
+  border: 1.4px solid color-mix(in srgb, var(--ot-accent) 42%, transparent);
+  border-radius: 50%;
+}
+
+.ot-span-dot-done {
+  border-color: var(--ot-accent);
+  background: var(--ot-accent);
+}
+
+.ot-span-dot-now {
+  border-color: var(--ot-accent);
+  background: color-mix(in srgb, var(--ot-accent) 70%, transparent);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--ot-accent) 16%, transparent);
+}
+
+.ot-span-dot-more {
+  width: 4px;
+  border: none;
+  border-radius: 2px;
+  background: color-mix(in srgb, var(--ot-accent) 40%, transparent);
+}
+
+.ot-tl {
+  position: relative;
+  padding-left: 14px;
+}
+
+.ot-tl::before {
+  content: "";
+  position: absolute;
+  left: 3px;
+  top: 6px;
+  bottom: 6px;
+  width: 1px;
+  background: linear-gradient(180deg, transparent, var(--ot-border-strong) 12%, var(--ot-border-strong) 88%, transparent);
+}
+
+.ot-ev {
+  position: relative;
+  display: flex;
+  gap: 11px;
+  margin-bottom: 9px;
+}
+
+.ot-ev-node {
+  position: absolute;
+  left: -14px;
+  top: 15px;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  border: 2px solid var(--ot-bg);
+  background: var(--ot-idle);
+  transition: background 0.3s ease, box-shadow 0.3s ease;
+}
+
+.ot-ev[data-phase="current"] .ot-ev-node {
+  background: linear-gradient(120deg, var(--ot-accent), var(--ot-accent-3));
+  box-shadow: 0 0 0 0 color-mix(in srgb, var(--ot-accent) 50%, transparent);
+  animation: ot-pulse 2s ease-out infinite;
+}
+
+.ot-ev[data-phase="past"] .ot-ev-node,
+.ot-ev[data-done="true"] .ot-ev-node {
+  background: var(--ot-success);
+}
+
+.ot-ev-time {
+  flex: none;
+  width: 54px;
+  padding-top: 12px;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.ot-ev-start {
+  font-size: 13px;
+  font-weight: 620;
+}
+
+.ot-ev-end {
+  color: var(--ot-text-dim);
+  font-size: 10.5px;
+}
+
+.ot-ev-card {
+  flex: 1;
+  min-width: 0;
+  padding: 10px 12px;
+  border: 1px solid var(--ot-border);
+  border-radius: var(--ot-radius-sm);
+  background: color-mix(in srgb, var(--ot-layer-1) 86%, transparent);
+  transition: transform 0.22s cubic-bezier(0.2, 0.9, 0.25, 1), border-color 0.22s ease, background 0.22s ease;
+}
+
+.ot-ev-card:hover {
+  transform: translateX(3px);
+  border-color: color-mix(in srgb, var(--ot-accent) 36%, var(--ot-border));
+}
+
+.ot-ev[data-phase="current"] .ot-ev-card {
+  border-color: color-mix(in srgb, var(--ot-accent) 48%, transparent);
+  background: linear-gradient(120deg, color-mix(in srgb, var(--ot-accent) 13%, var(--ot-layer-1)), color-mix(in srgb, var(--ot-layer-1) 92%, transparent));
+  box-shadow: 0 8px 22px color-mix(in srgb, var(--ot-accent) 15%, transparent);
+}
+
+.ot-ev[data-done="true"] .ot-ev-card {
+  opacity: 0.55;
+}
+
+.ot-ev-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.ot-ev-title {
+  min-width: 0;
+  flex: 1;
+  font-size: 13.5px;
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ot-ev[data-done="true"] .ot-ev-title {
+  text-decoration: line-through;
+}
+
+.ot-ev-when {
+  flex: none;
+  color: color-mix(in srgb, var(--ot-accent) 82%, var(--ot-text));
+  font-size: 11.5px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.ot-ev[data-phase="past"] .ot-ev-when {
+  color: var(--ot-text-dim);
+  font-weight: 500;
+}
+
+.ot-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 5px;
+}
+
+.ot-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 1px 7px;
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--ot-text) 7%, transparent);
+  color: var(--ot-text-dim);
+  font-size: 11px;
+}
+
+.ot-tag-owner {
+  background: color-mix(in srgb, var(--ot-accent) 16%, transparent);
+  color: color-mix(in srgb, var(--ot-accent) 86%, var(--ot-text));
+}
+
+.ot-tag-warn {
+  background: color-mix(in srgb, var(--ot-warn) 18%, transparent);
+  color: color-mix(in srgb, var(--ot-warn) 86%, var(--ot-text));
+}
+
+/* A row the user typed in themselves, not one a roster produced. */
+.ot-tag-manual {
+  background: color-mix(in srgb, var(--ot-accent-3) 18%, transparent);
+  color: color-mix(in srgb, var(--ot-accent-3) 82%, var(--ot-text));
+}
+
+/* A row whose time or title the user corrected. Marked, because seeing the
+   roster's value in Excel and a different one here otherwise reads as a bug. */
+.ot-tag-edited {
+  background: color-mix(in srgb, var(--ot-accent) 18%, transparent);
+  color: color-mix(in srgb, var(--ot-accent) 88%, var(--ot-text));
+}
+
+/* "截止" / "做到完为止": the shape of the row, not an attribute of it. */
+.ot-tag-shape {
+  border: 1px dashed color-mix(in srgb, var(--ot-border-strong) 78%, transparent);
+  background: transparent;
+}
+
+/* The roster said one thing and the row says another — worth one dim line, and
+   only on the rows where it is true. */
+.ot-ev-moved {
+  margin-top: 4px;
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+
+/* The row being edited keeps its place on the page and stops being a "past"
+   ghost: it is the thing under the cursor, not history yet. */
+.ot-ev[data-editing="true"] .ot-ev-card {
+  border-color: color-mix(in srgb, var(--ot-accent) 46%, var(--ot-border));
+}
+
+.ot-ev[data-editing="true"][data-done="true"] .ot-ev-card {
+  opacity: 1;
+}
+
+/* An open-ended row: the "no end" badge carries its own marker in the time
+   column, so the row cannot be mistaken for one whose end was merely blank. */
+.ot-ev[data-shape="open"] .ot-ev-end,
+.ot-ev[data-shape="due"] .ot-ev-end {
+  font-size: 10px;
+  letter-spacing: 0.02em;
+  opacity: 0.85;
+}
+
+/* A deadline is an instant, so its node is a diamond rather than a dot: it is not
+   a block of time, and drawing it like one is the same lie as inventing an end. */
+.ot-ev[data-shape="due"] .ot-ev-node {
+  border-radius: 1px;
+  transform: rotate(45deg) scale(0.9);
+}
+
+.ot-ev[data-shape="open"][data-phase="current"] .ot-ev-node {
+  animation-duration: 3.4s;
+}
+
+/* The marker doubles as the quick-finish button.
+
+   At rest it is invisible over the status dot, so the rail looks exactly as it
+   did. Hovering the row (or tabbing to the button) turns the dot into a green
+   check: the same colour the timeline already uses for "done", not a new
+   colour with a new meaning. The button is 26 px and centred on the 9 px marker
+   — a comfortable target over the rail — and overlays it instead of taking a
+   column, so no width is added anywhere. A row already marked done keeps its
+   check visible: clicking it again restores the row (and its HUD presence). */
+/* `.ot-root button` sets `color: inherit` with a heavier selector than a bare
+   class, so the resting state scopes this one under `.ot-ev` to stay invisible
+   until the row is hovered/focused. */
+.ot-ev .ot-ev-check {
+  position: absolute;
+  left: -23px;
+  top: 7px;
+  z-index: 2;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: transparent;
+  cursor: pointer;
+  transition: background 0.18s ease, color 0.18s ease, box-shadow 0.18s ease, transform 0.18s ease;
+}
+
+.ot-ev:hover .ot-ev-check,
+.ot-ev:focus-within .ot-ev-check,
+.ot-ev-check:focus-visible {
+  color: #fff;
+  background: var(--ot-success);
+  box-shadow: 0 0 0 2px var(--ot-bg), 0 0 0 4px color-mix(in srgb, var(--ot-success) 24%, transparent);
+}
+
+.ot-ev-check:focus-visible {
+  outline: none;
+}
+
+.ot-ev-check:not(:disabled):active {
+  transform: scale(0.9);
+}
+
+.ot-ev-check:disabled {
+  cursor: default;
+}
+
+/* The dot is the resting marker; once the check takes over it would only peek
+   out from behind the circle. Hide it in the three states that draw the check. */
+.ot-ev:hover .ot-ev-node,
+.ot-ev:focus-within .ot-ev-node,
+.ot-ev[data-done="true"] .ot-ev-node {
+  opacity: 0;
+}
+
+.ot-ev[data-done="true"] .ot-ev-check {
+  color: #fff;
+  background: var(--ot-success);
+  box-shadow: 0 0 0 2px var(--ot-bg);
+}
+
+.ot-chip-manual {
+  background: color-mix(in srgb, var(--ot-accent-3) 18%, transparent);
+  color: color-mix(in srgb, var(--ot-accent-3) 84%, var(--ot-text));
+}
+
+.ot-ev-notes {
+  margin-top: 5px;
+  color: var(--ot-text-dim);
+  font-size: 11.5px;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.ot-ev-actions {
+  display: flex;
+  gap: 6px;
+  margin-top: 9px;
+  opacity: 0;
+  max-height: 0;
+  overflow: hidden;
+  transition: opacity 0.24s ease, max-height 0.24s ease;
+}
+
+.ot-ev:hover .ot-ev-actions,
+.ot-ev[data-phase="current"] .ot-ev-actions,
+.ot-ev:focus-within .ot-ev-actions {
+  opacity: 1;
+  max-height: 40px;
+}
+
+.ot-empty {
+  padding: 34px 16px;
+  border: 1px dashed var(--ot-border-strong);
+  border-radius: var(--ot-radius);
+  color: var(--ot-text-dim);
+  text-align: center;
+}
+
+.ot-empty b {
+  display: block;
+  margin-bottom: 4px;
+  color: var(--ot-text);
+  font-size: 14px;
+}
+
+/* ----------------------------------------------------------------- calendar */
+
+.ot-cal {
+  margin-bottom: 12px;
+  padding: 12px 13px 11px;
+  border: 1px solid var(--ot-border);
+  border-radius: var(--ot-radius);
+  background: linear-gradient(160deg, color-mix(in srgb, var(--ot-layer-1) 96%, transparent), color-mix(in srgb, var(--ot-layer-2) 80%, transparent));
+  box-shadow: var(--ot-shadow);
+  animation: ot-fade-up 0.28s cubic-bezier(0.2, 0.9, 0.25, 1) both;
+}
+
+.ot-cal-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.ot-cal-title {
+  display: flex;
+  align-items: baseline;
+  gap: 7px;
+}
+
+.ot-cal-title b {
+  font-size: 14px;
+  font-weight: 650;
+}
+
+.ot-cal-summary {
+  color: var(--ot-text-dim);
+  font-size: 11.5px;
+  font-variant-numeric: tabular-nums;
+}
+
+.ot-cal-flip {
+  padding: 0 4px;
+}
+
+.ot-cal-week {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 4px;
+  margin-bottom: 4px;
+}
+
+.ot-cal-week span {
+  text-align: center;
+  color: var(--ot-text-dim);
+  font-size: 10.5px;
+  letter-spacing: 0.06em;
+}
+
+.ot-cal-grid {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+/* One week of the grid: the seven cells, then the lane the multi-day bands live
+   in. Splitting it this way is what lets a band be one element crossing several
+   columns instead of seven fragments that have to pretend to touch. */
+.ot-cal-weekrow {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.ot-cal-days {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 4px;
+}
+
+.ot-cal-lane {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 4px;
+  row-gap: 3px;
+}
+
+.ot-cal-band {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+  height: 18px;
+  padding: 0 6px;
+  border: 1px solid color-mix(in srgb, var(--ot-accent) 26%, transparent);
+  border-left: none;
+  border-right: none;
+  background: linear-gradient(96deg, color-mix(in srgb, var(--ot-accent) 20%, transparent), color-mix(in srgb, var(--ot-accent-2) 15%, transparent));
+  color: color-mix(in srgb, var(--ot-accent) 80%, var(--ot-text));
+  font: inherit;
+  font-size: 10.5px;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+  overflow: hidden;
+  transition: filter 0.15s ease;
+}
+
+.ot-cal-band:hover {
+  filter: brightness(1.08);
+}
+
+/* Rounded only at a real end: a flat edge means "continues next week". */
+.ot-cal-band-start {
+  border-left: 1px solid color-mix(in srgb, var(--ot-accent) 30%, transparent);
+  border-radius: 7px 0 0 7px;
+  padding-left: 9px;
+}
+
+.ot-cal-band-end {
+  border-right: 1px solid color-mix(in srgb, var(--ot-accent) 30%, transparent);
+  border-radius: 0 7px 7px 0;
+}
+
+.ot-cal-band-start.ot-cal-band-end {
+  border-radius: 7px;
+}
+
+.ot-cal-band-title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ot-cal-band-more {
+  margin-left: auto;
+  flex: none;
+  opacity: 0.55;
+}
+
+.ot-cal-cell {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  min-height: 42px;
+  padding: 5px 2px 4px;
+  border: 1px solid transparent;
+  border-radius: 9px;
+  background: transparent;
+  color: var(--ot-text-dim);
+  cursor: pointer;
+  transition: background 0.18s ease, border-color 0.18s ease, color 0.18s ease, transform 0.18s ease;
+}
+
+.ot-cal-cell:hover {
+  transform: translateY(-1px);
+  border-color: var(--ot-border-strong);
+  background: color-mix(in srgb, var(--ot-text) 6%, transparent);
+  color: var(--ot-text);
+}
+
+/* Days outside the month stay clickable â€” they are real days with real
+   schedules â€” but recede so the month itself reads as the subject. */
+.ot-cal-cell[data-outside="true"] {
+  opacity: 0.42;
+}
+
+.ot-cal-cell[data-marked="true"] {
+  color: var(--ot-text);
+}
+
+.ot-cal-cell[data-today="true"] {
+  border-color: color-mix(in srgb, var(--ot-accent) 52%, transparent);
+}
+
+.ot-cal-cell[data-selected="true"] {
+  border-color: transparent;
+  background: linear-gradient(140deg, color-mix(in srgb, var(--ot-accent) 26%, transparent), color-mix(in srgb, var(--ot-accent-2) 20%, transparent));
+  color: var(--ot-text);
+  font-weight: 650;
+}
+
+.ot-cal-daynum {
+  font-size: 12.5px;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.1;
+}
+
+.ot-cal-marks {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  height: 5px;
+}
+
+.ot-cal-mark {
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: var(--ot-accent);
+}
+
+.ot-cal-mark-more {
+  border-radius: 2px;
+}
+
+/* Every schedule on the day is ticked off: the day still counts, it is just
+   done â€” a hollow dot says that without pretending the day is empty. */
+.ot-cal-mark-done {
+  background: transparent;
+  box-shadow: inset 0 0 0 1px var(--ot-success);
+}
+
+.ot-cal-items {
+  margin-top: 11px;
+  padding-top: 10px;
+  border-top: 1px solid var(--ot-border);
+}
+
+.ot-cal-items-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 7px;
+  font-size: 12.5px;
+}
+
+.ot-cal-item {
+  display: flex;
+  align-items: baseline;
+  gap: 9px;
+  padding: 4px 0;
+  font-size: 12.5px;
+}
+
+.ot-cal-item-time {
+  flex: none;
+  width: 46px;
+  text-align: right;
+  color: var(--ot-text-dim);
+  font-variant-numeric: tabular-nums;
+}
+
+.ot-cal-item-title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ot-cal-item-place {
+  flex: none;
+  padding: 1px 7px;
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--ot-text) 7%, transparent);
+  color: var(--ot-text-dim);
+  font-size: 11px;
+}
+
+.ot-cal-item[data-done="true"] {
+  color: var(--ot-text-dim);
+}
+
+.ot-cal-item[data-done="true"] .ot-cal-item-title {
+  text-decoration: line-through;
+}
+
+.ot-cal-item-done {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  flex: none;
+  color: var(--ot-success);
+  font-size: 11px;
+}
+
+.ot-cal-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 9px;
+}
+
+/* -------------------------------------------------------- add an event */
+
+.ot-add {
+  margin-bottom: 12px;
+  padding: 12px 13px 11px;
+  border: 1px solid color-mix(in srgb, var(--ot-accent-3) 34%, var(--ot-border));
+  border-radius: var(--ot-radius);
+  background: linear-gradient(160deg, color-mix(in srgb, var(--ot-layer-1) 96%, transparent), color-mix(in srgb, var(--ot-accent-3) 9%, transparent));
+  box-shadow: var(--ot-shadow);
+  animation: ot-fade-up 0.28s cubic-bezier(0.2, 0.9, 0.25, 1) both;
+}
+
+/* Editing sits inside the row it changes, so it must not carry the "a new thing
+   is arriving" motion of the add form — it is the same row, opened. */
+.ot-add-edit {
+  margin-bottom: 0;
+  margin-top: 9px;
+  border-color: color-mix(in srgb, var(--ot-accent) 42%, var(--ot-border));
+  background: linear-gradient(160deg, color-mix(in srgb, var(--ot-layer-1) 94%, transparent), color-mix(in srgb, var(--ot-accent) 10%, transparent));
+  animation: none;
+}
+
+.ot-add-head {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.ot-add-head b {
+  font-size: 13.5px;
+  font-weight: 650;
+}
+
+/* ---- how this row knows when it happens ---- */
+
+.ot-add-shapes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 10px;
+}
+
+.ot-shape {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px 4px 8px;
+  border: 1px solid var(--ot-border);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--ot-text-dim);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+  transition: border-color 0.18s ease, background 0.18s ease, color 0.18s ease;
+}
+
+.ot-shape:hover {
+  border-color: color-mix(in srgb, var(--ot-accent) 40%, var(--ot-border));
+  color: var(--ot-text);
+}
+
+.ot-shape-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  border: 1.5px solid currentColor;
+}
+
+.ot-shape-on {
+  border-color: color-mix(in srgb, var(--ot-accent) 62%, transparent);
+  background: color-mix(in srgb, var(--ot-accent) 14%, transparent);
+  color: color-mix(in srgb, var(--ot-accent) 88%, var(--ot-text));
+}
+
+.ot-shape-on .ot-shape-dot {
+  background: currentColor;
+}
+
+.ot-add-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 2.2fr) repeat(3, minmax(0, 1fr)) minmax(0, 1.4fr);
+  gap: 8px;
+  align-items: end;
+}
+
+/* The notes field only fits once the end column is not there. */
+.ot-add-grid-no-end {
+  grid-template-columns: minmax(0, 2.2fr) repeat(2, minmax(0, 1fr)) minmax(0, 1.2fr) minmax(0, 1.4fr);
+}
+
+/* Two dates instead of a date and two clock times: the length is derived and
+   shown, never typed, so "共 5 天" and the ring's "3/5" cannot disagree. */
+.ot-add-grid-days {
+  grid-template-columns: minmax(0, 2.2fr) repeat(2, minmax(0, 1.1fr)) minmax(0, 1fr) minmax(0, 1.2fr);
+}
+
+.ot-add-grid label {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.ot-add-grid label > span {
+  color: var(--ot-text-dim);
+  font-size: 11px;
+}
+
+/* Notes are the one field that is not a column of the grid above it: they run the
+   full width on their own line, so they read as "and anything else" rather than as
+   a sixth column that did not fit. */
+.ot-add-notes {
+  grid-column: 1 / -1;
+}
+
+/* Where the end-time input would be for an open or deadline row: the label stays
+   so the grid keeps its shape, and the value states the answer instead of going
+   blank, which is what made "no end" look like a field left unfinished. */
+.ot-add-note {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.ot-add-note > span {
+  color: var(--ot-text-dim);
+  font-size: 11px;
+}
+
+.ot-add-note > b {
+  display: flex;
+  align-items: center;
+  height: 30px;
+  padding: 0 9px;
+  border: 1px dashed color-mix(in srgb, var(--ot-border) 80%, transparent);
+  border-radius: var(--ot-radius-sm);
+  color: var(--ot-text-dim);
+  font-size: 11.5px;
+  font-weight: 500;
+}
+
+/* The optional daily window, on its own line under the dates: it is an aside,
+   not a required column — most multi-day tasks have no clock at all. */
+.ot-add-window {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 9px;
+  padding-top: 9px;
+  border-top: 1px dashed var(--ot-border);
+}
+
+.ot-add-window-label {
+  color: var(--ot-text-dim);
+  font-size: 11px;
+}
+
+.ot-add-window-time {
+  width: 96px;
+  flex: none;
+}
+
+/* ---- repeating ---------------------------------------------------------- */
+
+/* A rule, not a shape: it sits under the time fields and speaks about the row
+   happening again, which is a different question from "when does this one end". */
+.ot-add-repeat {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 9px;
+  padding-top: 9px;
+  border-top: 1px dashed var(--ot-border);
+}
+
+.ot-add-repeat-label {
+  color: var(--ot-text-dim);
+  font-size: 11px;
+}
+
+.ot-add-repeat-modes {
+  display: flex;
+  gap: 6px;
+}
+
+.ot-add-repeat-days {
+  display: flex;
+  gap: 4px;
+}
+
+.ot-weekday {
+  width: 26px;
+  height: 26px;
+  border: 1px solid var(--ot-border);
+  border-radius: 50%;
+  background: transparent;
+  color: var(--ot-text-dim);
+  font: inherit;
+  font-size: 11px;
+  cursor: pointer;
+  transition: border-color 0.15s ease, background 0.15s ease, color 0.15s ease;
+}
+
+.ot-weekday:hover {
+  border-color: color-mix(in srgb, var(--ot-accent) 40%, var(--ot-border));
+  color: var(--ot-text);
+}
+
+.ot-weekday-on {
+  border-color: color-mix(in srgb, var(--ot-accent) 62%, transparent);
+  background: color-mix(in srgb, var(--ot-accent) 16%, transparent);
+  color: color-mix(in srgb, var(--ot-accent) 88%, var(--ot-text));
+}
+
+.ot-add-repeat-until {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.ot-add-repeat-until .ot-input {
+  width: 138px;
+}
+
+.ot-add-repeat-hint {
+  flex-basis: 100%;
+  font-size: 10.5px;
+}
+
+.ot-add-foot {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+@media (max-width: 860px) {
+  .ot-add-grid,
+  .ot-add-grid-no-end,
+  .ot-add-grid-days { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .ot-add-title { grid-column: 1 / -1; }
+}
+
+@media (max-width: 460px) {
+  .ot-add-grid,
+  .ot-add-grid-no-end,
+  .ot-add-grid-days { grid-template-columns: minmax(0, 1fr); }
+}
+
+@media (max-width: 620px) {
+  .ot-cal-item-place { display: none; }
+}
+
+/* --------------------------------------------------------------- companion */
+
+.ot-comp {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  height: 100%;
+  min-height: 0;
+}
+
+.ot-comp-head {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+}
+
+.ot-avatar {
+  position: relative;
+  width: 44px;
+  height: 44px;
+  flex: none;
+  border-radius: 14px;
+  background: linear-gradient(140deg, var(--ot-accent), var(--ot-accent-2) 60%, var(--ot-accent-3));
+  box-shadow: 0 8px 20px color-mix(in srgb, var(--ot-accent) 32%, transparent);
+  animation: ot-float 5s ease-in-out infinite;
+}
+
+.ot-avatar::after {
+  content: "";
+  position: absolute;
+  inset: 7px 9px auto 9px;
+  height: 8px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.9);
+  box-shadow: 0 12px 0 -1px rgba(255, 255, 255, 0.9);
+  opacity: 0.92;
+}
+
+.ot-avatar[data-busy="true"]::after {
+  animation: ot-blink 1.1s steps(2, end) infinite;
+}
+
+@keyframes ot-float {
+  0%, 100% { transform: translateY(0) rotate(-1deg); }
+  50% { transform: translateY(-4px) rotate(1deg); }
+}
+
+@keyframes ot-blink {
+  50% { opacity: 0.35; }
+}
+
+.ot-comp-name {
+  font-size: 14px;
+  font-weight: 640;
+}
+
+.ot-comp-state {
+  color: var(--ot-text-dim);
+  font-size: 11.5px;
+}
+
+.ot-msgs {
+  flex: 1;
+  min-height: 180px;
+  max-height: 46vh;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  padding-right: 3px;
+  scrollbar-width: thin;
+}
+
+.ot-msg {
+  max-width: 88%;
+  padding: 9px 12px;
+  border-radius: 13px;
+  font-size: 12.5px;
+  animation: ot-pop 0.3s cubic-bezier(0.2, 0.9, 0.25, 1);
+}
+
+@keyframes ot-pop {
+  from { opacity: 0; transform: translateY(7px) scale(0.98); }
+  to { opacity: 1; transform: none; }
+}
+
+.ot-msg-ai {
+  align-self: flex-start;
+  border: 1px solid var(--ot-border);
+  border-bottom-left-radius: 5px;
+  background: color-mix(in srgb, var(--ot-layer-1) 92%, transparent);
+}
+
+.ot-msg-user {
+  align-self: flex-end;
+  border-bottom-right-radius: 5px;
+  background: linear-gradient(120deg, color-mix(in srgb, var(--ot-accent) 88%, transparent), color-mix(in srgb, var(--ot-accent-2) 82%, transparent));
+  color: #fff;
+}
+
+.ot-msg-speak {
+  font-weight: 600;
+}
+
+.ot-msg-detail {
+  margin-top: 4px;
+  color: var(--ot-text-dim);
+  font-size: 12px;
+  white-space: pre-wrap;
+}
+
+.ot-msg-user .ot-msg-detail {
+  color: rgba(255, 255, 255, 0.86);
+}
+
+.ot-msg-trace {
+  margin-top: 6px;
+  padding-top: 5px;
+  border-top: 1px dashed color-mix(in srgb, var(--ot-text) 14%, transparent);
+  color: var(--ot-text-dim);
+  font-size: 10.5px;
+}
+
+/* Capability chip beside the companion name: which brain is answering. */
+.ot-model-chip {
+  display: inline-block;
+  margin-left: 7px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  font-size: 10px;
+  font-weight: 600;
+  vertical-align: 1px;
+}
+
+.ot-model-chip-live {
+  background: color-mix(in srgb, var(--ot-success) 20%, transparent);
+  color: color-mix(in srgb, var(--ot-success) 88%, var(--ot-text));
+}
+
+.ot-model-chip-live::before {
+  content: "";
+  display: inline-block;
+  width: 5px;
+  height: 5px;
+  margin-right: 4px;
+  border-radius: 50%;
+  background: currentColor;
+  animation: ot-pulse 2.4s ease-out infinite;
+}
+
+.ot-model-chip-local {
+  background: color-mix(in srgb, var(--ot-text) 10%, transparent);
+  color: var(--ot-text-dim);
+}
+
+.ot-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 8px;
+}
+
+.ot-chipbtn {
+  padding: 3px 9px;
+  border: 1px solid color-mix(in srgb, var(--ot-accent) 32%, transparent);
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--ot-accent) 10%, transparent);
+  color: color-mix(in srgb, var(--ot-accent) 88%, var(--ot-text));
+  font-size: 11.5px;
+  cursor: pointer;
+  transition: all 0.18s ease;
+}
+
+.ot-chipbtn:hover {
+  transform: translateY(-1px);
+  background: color-mix(in srgb, var(--ot-accent) 22%, transparent);
+}
+
+.ot-typing {
+  display: inline-flex;
+  gap: 4px;
+  align-items: center;
+}
+
+.ot-typing i {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--ot-text-dim);
+  animation: ot-typing 1.1s ease-in-out infinite;
+}
+
+.ot-typing i:nth-child(2) { animation-delay: 0.16s; }
+.ot-typing i:nth-child(3) { animation-delay: 0.32s; }
+
+@keyframes ot-typing {
+  0%, 100% { transform: translateY(0); opacity: 0.4; }
+  50% { transform: translateY(-3px); opacity: 1; }
+}
+
+.ot-composer {
+  display: flex;
+  gap: 7px;
+  flex: none;
+}
+
+/* ------------------------------------------------------------------ import */
+
+/*
+ * The import page is a form, so the controls follow form rules: a control and
+ * the button that acts on it sit on one line, labels align in a column, and
+ * nothing floats in the middle of a row. `.ot-inline-form` is that line.
+ */
+.ot-gap {
+  height: 12px;
+}
+
+.ot-inline-form {
+  display: flex;
+  align-items: center;
+  /* A row of controls in a narrow column has to wrap; without this the last
+     control is painted past the card's right edge, which is what produced the
+     horizontal scrollbar pills and the cut-off sentence in the import page. */
+  flex-wrap: wrap;
+  gap: 8px;
+  min-width: 0;
+}
+
+/* The import page is a single column of forms; keep it from stretching. */
+.ot-import {
+  width: 100%;
+  max-width: 980px;
+  min-width: 0;
+}
+
+/* ---- the confirmation step ---------------------------------------------- */
+
+/* Reading a sheet produces a decision, so the decision stays on screen: sticky at
+   the top of the import page, above the cards it is about. `top: -1px` hides the
+   hairline seam that a sticky block otherwise leaves while scrolling. */
+.ot-confirm {
+  position: sticky;
+  top: -1px;
+  z-index: 3;
+  margin-bottom: 12px;
+  padding: 13px 14px;
+  border: 1px solid color-mix(in srgb, var(--ot-accent) 45%, var(--ot-border));
+  border-radius: var(--ot-radius);
+  background: linear-gradient(160deg, color-mix(in srgb, var(--ot-accent) 16%, var(--ot-layer-1)), color-mix(in srgb, var(--ot-layer-2) 92%, transparent));
+  box-shadow: 0 14px 32px color-mix(in srgb, #000 32%, transparent);
+  backdrop-filter: blur(12px);
+  animation: ot-fade-up 0.3s cubic-bezier(0.2, 0.85, 0.25, 1);
+}
+
+.ot-confirm[data-tone="done"] {
+  border-color: color-mix(in srgb, var(--ot-success) 48%, var(--ot-border));
+  background: linear-gradient(160deg, color-mix(in srgb, var(--ot-success) 14%, var(--ot-layer-1)), color-mix(in srgb, var(--ot-layer-2) 92%, transparent));
+}
+
+.ot-confirm[data-tone="error"] {
+  border-color: color-mix(in srgb, var(--ot-danger) 52%, var(--ot-border));
+  background: linear-gradient(160deg, color-mix(in srgb, var(--ot-danger) 14%, var(--ot-layer-1)), color-mix(in srgb, var(--ot-layer-2) 92%, transparent));
+}
+
+.ot-confirm[data-tone="busy"] {
+  border-color: var(--ot-border-strong);
+  background: color-mix(in srgb, var(--ot-layer-1) 96%, transparent);
+}
+
+.ot-confirm-head {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  min-width: 0;
+}
+
+.ot-confirm-title {
+  font-size: 13.5px;
+  font-weight: 650;
+  /* A long file name must wrap instead of pushing the confidence pill off the
+     card â€” the toast this replaced did exactly that, and then got clipped by the
+     window edge on top of it. */
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.ot-confirm-hint {
+  color: var(--ot-text-dim);
+  font-size: 11.5px;
+}
+
+.ot-confirm-lines {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-top: 8px;
+  color: var(--ot-text-dim);
+  font-size: 11.5px;
+}
+
+.ot-confirm-line {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.ot-confirm-line > svg {
+  margin-top: 2px;
+}
+
+.ot-confirm-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 11px;
+}
+
+.ot-inline-form > .ot-input {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.ot-inline-form > .ot-btn {
+  flex: none;
+}
+
+.ot-headspace {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.ot-warn-text {
+  color: color-mix(in srgb, var(--ot-warn) 80%, var(--ot-text));
+}
+
+.ot-drop {
+  padding: 16px;
+  border: 1px dashed var(--ot-border-strong);
+  border-radius: var(--ot-radius);
+  background: color-mix(in srgb, var(--ot-layer-1) 70%, transparent);
+  text-align: center;
+  cursor: pointer;
+  transition: border-color 0.2s ease, background 0.2s ease;
+}
+
+.ot-drop:hover,
+.ot-drop-active {
+  border-color: color-mix(in srgb, var(--ot-accent) 52%, transparent);
+  background: color-mix(in srgb, var(--ot-accent) 8%, var(--ot-layer-1));
+}
+
+.ot-drop-active {
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--ot-accent) 14%, transparent);
+}
+
+.ot-drop-title {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ot-text);
+}
+
+.ot-drop-sub {
+  margin-top: 4px;
+  color: var(--ot-text-dim);
+  font-size: 11.5px;
+}
+
+.ot-drop-actions {
+  display: flex;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+/* The real input stays in the tree so its click() is trusted, but never shown. */
+.ot-file-hidden {
+  display: none;
+}
+
+.ot-details {
+  margin-top: 10px;
+}
+
+.ot-details > summary {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 2px;
+  color: var(--ot-text-dim);
+  font-size: 11.5px;
+  cursor: pointer;
+  list-style: none;
+}
+
+.ot-details > summary::-webkit-details-marker {
+  display: none;
+}
+
+.ot-details > summary::before {
+  content: "â–¸";
+  font-size: 10px;
+  transition: transform 0.18s ease;
+}
+
+.ot-details[open] > summary::before {
+  transform: rotate(90deg);
+}
+
+.ot-details > summary:hover {
+  color: var(--ot-text);
+}
+
+.ot-details code {
+  max-width: 46ch;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  padding: 1px 6px;
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--ot-text) 8%, transparent);
+  font-size: 11px;
+}
+
+/* ---- analysis verdict ---- */
+
+.ot-verdict {
+  margin-top: 10px;
+  padding: 12px;
+  border: 1px solid var(--ot-border);
+  border-radius: var(--ot-radius-sm);
+  background: color-mix(in srgb, var(--ot-layer-1) 82%, transparent);
+}
+
+.ot-verdict[data-tone="high"] {
+  border-color: color-mix(in srgb, var(--ot-success) 34%, var(--ot-border));
+}
+
+.ot-verdict[data-tone="low"] {
+  border-color: color-mix(in srgb, var(--ot-warn) 34%, var(--ot-border));
+}
+
+.ot-verdict-head {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.ot-verdict-model {
+  color: var(--ot-text-dim);
+  font-size: 11px;
+}
+
+.ot-verdict-body {
+  margin-top: 8px;
+  font-size: 13px;
+  line-height: 1.6;
+}
+
+.ot-verdict-hints {
+  margin: 8px 0 0;
+  padding-left: 18px;
+  color: var(--ot-text-dim);
+  font-size: 11.5px;
+  line-height: 1.7;
+}
+
+.ot-verdict-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 10px;
+}
+
+.ot-tag {
+  padding: 2px 8px;
+  border: 1px solid var(--ot-border);
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--ot-text) 5%, transparent);
+  color: var(--ot-text-dim);
+  font-size: 11px;
+  white-space: nowrap;
+}
+
+.ot-pill {
+  padding: 2px 9px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.ot-pill[data-tone="high"] {
+  background: color-mix(in srgb, var(--ot-success) 18%, transparent);
+  color: color-mix(in srgb, var(--ot-success) 78%, var(--ot-text));
+}
+
+.ot-pill[data-tone="mid"] {
+  background: color-mix(in srgb, var(--ot-accent) 16%, transparent);
+  color: color-mix(in srgb, var(--ot-accent) 82%, var(--ot-text));
+}
+
+.ot-pill[data-tone="low"] {
+  background: color-mix(in srgb, var(--ot-warn) 18%, transparent);
+  color: color-mix(in srgb, var(--ot-warn) 80%, var(--ot-text));
+}
+
+.ot-verdict-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 12px;
+  padding-top: 10px;
+  border-top: 1px solid var(--ot-border);
+}
+
+.ot-linkbtn {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--ot-text-dim);
+  font-size: 11.5px;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  cursor: pointer;
+}
+
+.ot-linkbtn:hover {
+  color: var(--ot-text);
+}
+
+.ot-working {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 9px 11px;
+  border: 1px solid color-mix(in srgb, var(--ot-accent) 26%, var(--ot-border));
+  border-radius: 9px;
+  background: color-mix(in srgb, var(--ot-accent) 7%, transparent);
+  color: var(--ot-text-dim);
+  font-size: 12px;
+}
+
+.ot-advanced {
+  margin-top: 12px;
+  padding: 12px;
+  border: 1px solid var(--ot-border);
+  border-radius: var(--ot-radius-sm);
+  background: color-mix(in srgb, var(--ot-layer-2) 42%, transparent);
+}
+
+.ot-advanced-head {
+  margin-bottom: 4px;
+}
+
+.ot-table-wrap {
+  overflow-x: auto;
+  border: 1px solid var(--ot-border);
+  border-radius: var(--ot-radius-sm);
+}
+
+.ot-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.ot-table th,
+.ot-table td {
+  padding: 7px 10px;
+  border-bottom: 1px solid var(--ot-border);
+  text-align: left;
+}
+
+.ot-table th {
+  position: sticky;
+  top: 0;
+  background: var(--ot-layer-2);
+  color: var(--ot-text-dim);
+  font-weight: 600;
+  z-index: 1;
+}
+
+.ot-table tr:last-child td {
+  border-bottom: 0;
+}
+
+.ot-table tr[data-match="true"] {
+  background: color-mix(in srgb, var(--ot-accent) 9%, transparent);
+}
+
+.ot-table tr[data-match="false"] {
+  opacity: 0.5;
+}
+
+.ot-maprow {
+  display: grid;
+  grid-template-columns: minmax(88px, 0.7fr) minmax(0, 1fr) minmax(0, 1.1fr);
+  gap: 8px;
+  align-items: center;
+}
+
+.ot-map-label {
+  color: var(--ot-text-dim);
+  font-size: 12px;
+}
+
+.ot-map-hint {
+  color: var(--ot-text-dim);
+  font-size: 11px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+@media (max-width: 640px) {
+  .ot-maprow {
+    grid-template-columns: minmax(80px, 0.6fr) minmax(0, 1fr);
+  }
+
+  .ot-map-hint {
+    display: none;
+  }
+}
+
+
+.ot-note {
+  padding: 9px 11px;
+  border-radius: 9px;
+  border: 1px solid var(--ot-border);
+  background: color-mix(in srgb, var(--ot-layer-2) 60%, transparent);
+  color: var(--ot-text-dim);
+  font-size: 11.5px;
+}
+
+.ot-note-warn {
+  border-color: color-mix(in srgb, var(--ot-warn) 40%, transparent);
+  background: color-mix(in srgb, var(--ot-warn) 12%, transparent);
+  color: color-mix(in srgb, var(--ot-warn) 82%, var(--ot-text));
+}
+
+.ot-note-error {
+  border-color: color-mix(in srgb, var(--ot-danger) 42%, transparent);
+  background: color-mix(in srgb, var(--ot-danger) 12%, transparent);
+  color: color-mix(in srgb, var(--ot-danger) 82%, var(--ot-text));
+}
+
+.ot-note-ok {
+  border-color: color-mix(in srgb, var(--ot-success) 40%, transparent);
+  background: color-mix(in srgb, var(--ot-success) 12%, transparent);
+  color: color-mix(in srgb, var(--ot-success) 82%, var(--ot-text));
+}
+
+/* The in-page result line — what replaced the corner toast for click results.
+   It is a normal block in the panel body: it takes its place in the layout,
+   scrolls with the page, and never fades on a timer. Only a click that could
+   not do what it promised uses it; a success is visible as the changed page. */
+.ot-inline-report {
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+  margin-bottom: 10px;
+  padding: 9px 11px;
+  border: 1px solid color-mix(in srgb, var(--ot-danger) 42%, transparent);
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--ot-danger) 10%, transparent);
+  color: color-mix(in srgb, var(--ot-danger) 80%, var(--ot-text));
+  font-size: 11.5px;
+}
+
+.ot-inline-report[data-level="info"] {
+  border-color: color-mix(in srgb, var(--ot-accent) 38%, transparent);
+  background: color-mix(in srgb, var(--ot-accent) 10%, transparent);
+  color: color-mix(in srgb, var(--ot-accent) 78%, var(--ot-text));
+}
+
+.ot-inline-report > svg {
+  margin-top: 1px;
+  flex: none;
+}
+
+.ot-inline-report-text {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.ot-inline-report-text strong {
+  color: var(--ot-text);
+  font-size: 12px;
+  font-weight: 640;
+}
+
+.ot-inline-report-text span {
+  color: var(--ot-text-dim);
+}
+
+.ot-switch {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+}
+
+.ot-switch input {
+  appearance: none;
+  position: relative;
+  width: 36px;
+  height: 20px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--ot-text) 18%, transparent);
+  cursor: pointer;
+  transition: background 0.22s ease;
+}
+
+.ot-switch input::after {
+  content: "";
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: #fff;
+  transition: transform 0.22s cubic-bezier(0.3, 0.9, 0.3, 1);
+}
+
+.ot-switch input:checked {
+  background: linear-gradient(120deg, var(--ot-accent), var(--ot-accent-2));
+}
+
+.ot-switch input:checked::after {
+  transform: translateX(16px);
+}
+
+.ot-mapping-list {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.ot-sub {
+  color: var(--ot-text-dim);
+  font-size: 11.5px;
+}
+
+.ot-mono {
+  font-variant-numeric: tabular-nums;
+}
+
+.ot-feed {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  max-height: 320px;
+  overflow-y: auto;
+}
+
+.ot-feed-item {
+  display: flex;
+  gap: 9px;
+  padding: 8px 10px;
+  border: 1px solid var(--ot-border);
+  border-radius: 9px;
+  background: color-mix(in srgb, var(--ot-layer-1) 70%, transparent);
+}
+
+.ot-feed-item[data-level="urgent"] {
+  border-color: color-mix(in srgb, var(--ot-danger) 40%, transparent);
+}
+
+.ot-feed-time {
+  flex: none;
+  color: var(--ot-text-dim);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+
+.ot-feed-title {
+  font-weight: 600;
+  font-size: 12.5px;
+}
+
+.ot-feed-body {
+  color: var(--ot-text-dim);
+  font-size: 11.5px;
+}
+
+.ot-enter {
+  animation: ot-fade-up 0.4s cubic-bezier(0.2, 0.85, 0.25, 1) both;
+}
+
+/* ---------------------------------------------------------------- notices */
+
+/* `shell.overlay` entries are click-through until they opt back in, so every
+   interactive surface in this layer declares `pointer-events: auto` explicitly.
+   The notice STACK stays inert â€” a full-width transparent box that swallowed
+   clicks would break the app underneath â€” and each notice re-enables itself. */
+
+/* The stack fills its containing block and aligns its cards to the bottom-right
+   corner instead of positioning itself with `bottom: 18px`.
+
+   `bottom` looked equivalent and is not: if anything between the overlay layer
+   and the document establishes a containing block for `position: fixed` (a
+   transform, a filter, `contain`, a zoomed ancestor), `bottom` is measured
+   against *that* box. The cards then land wherever that box ends — in the app
+   this put an import confirmation under the window's caption buttons, clipped by
+   the title bar. With `inset: 0` the stack can only ever be as large as that
+   containing block, so its cards stay inside it whatever it turns out to be, and
+   a stack of several notices can never run off the top: it scrolls instead.
+
+   What this layer must never do is paint, fill, or layer anything of its own:
+   it is an invisible frame 18 px inside the viewport whose only visible children
+   are the cards. `background: none` is restated here on purpose — see the note on
+   `.ot-root`, where an inherited `background: var(--ot-bg)` turned this frame
+   into a full-window sheet every time a reminder appeared. */
+.ot-notices {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  justify-content: flex-end;
+  gap: 9px;
+  padding: 18px;
+  overflow: hidden;
+  background: none;
+  pointer-events: none;
+}
+
+.ot-notice-stack {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 9px;
+  width: min(330px, 100%);
+  max-height: 100%;
+  overflow-y: auto;
+  overflow-x: hidden;
+  scrollbar-width: thin;
+  scrollbar-color: var(--ot-border-strong) transparent;
+}
+
+/* The floating card and the mini pill are each their own overlay root. The
+   harness turns an overlay entry into a hit target with
+   `overlayLayer > * { pointer-events: auto }`, but relying on that alone means a
+   nested wrapper silently kills every click, so each root also asks for pointer
+   events itself. */
+.ot-float-shell,
+.ot-float-mini {
+  pointer-events: auto;
+  /* The card is dragged with pointer events, so the browser must not claim the
+     gesture for scrolling or text selection first. */
+  touch-action: none;
+  user-select: none;
+}
+
+.ot-float-shell.is-dragging,
+.ot-float-mini.is-dragging {
+  /* A 40 ms transition would trail the pointer; while dragging there is none. */
+  transition: none;
+}
+
+/* Controls inside a draggable card must keep their own click. */
+.ot-float-shell button,
+.ot-float-mini button {
+  cursor: pointer;
+}
+
+/* The grip is the *only* place a drag starts â€” see the drag behaviour notes in
+   `drag.js`. Everything else on the card keeps its own click, which is what
+   "clicking a button sometimes starts a drag instead" needed. */
+.ot-grip {
+  cursor: grab;
+  flex: none;
+  opacity: 0.55;
+}
+
+.ot-grip:hover {
+  opacity: 0.9;
+}
+
+.is-dragging .ot-grip,
+.ot-grip:active {
+  cursor: grabbing;
+  opacity: 1;
+}
+
+.ot-notice {
+  position: relative;
+  padding: 11px 13px 11px 15px;
+  border: 1px solid var(--ot-border-strong);
+  border-radius: 12px;
+  background: var(--ot-overlay);
+  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.4);
+  backdrop-filter: blur(14px);
+  pointer-events: auto;
+  animation: ot-slide-in 0.36s cubic-bezier(0.2, 0.9, 0.25, 1);
+  overflow: hidden;
+}
+
+.ot-notice::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  width: 3px;
+  background: linear-gradient(180deg, var(--ot-accent), var(--ot-accent-2));
+}
+
+.ot-notice[data-level="urgent"]::before {
+  background: linear-gradient(180deg, var(--ot-danger), var(--ot-warn));
+}
+
+.ot-notice[data-level="warn"]::before {
+  background: linear-gradient(180deg, var(--ot-warn), var(--ot-accent));
+}
+
+.ot-notice.leaving {
+  animation: ot-slide-out 0.26s ease forwards;
+}
+
+@keyframes ot-slide-in {
+  from { opacity: 0; transform: translateX(28px) scale(0.97); }
+  to { opacity: 1; transform: none; }
+}
+
+@keyframes ot-slide-out {
+  to { opacity: 0; transform: translateX(24px) scale(0.97); }
+}
+
+.ot-notice-title {
+  font-size: 12.5px;
+  font-weight: 640;
+}
+
+.ot-notice-body {
+  margin-top: 2px;
+  color: var(--ot-text-dim);
+  font-size: 11.5px;
+}
+
+.ot-notice-actions {
+  display: flex;
+  gap: 6px;
+  margin-top: 8px;
+}
+
+/* ------------------------------------------------------------------- float */
+
+.ot-float-root {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  padding: 10px;
+  background: transparent;
+}
+
+.ot-float-shell {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  height: 100%;
+  padding: 12px;
+  border: 1px solid var(--ot-border-strong);
+  border-radius: 18px;
+  background: var(--ot-overlay);
+  box-shadow: 0 20px 48px rgba(0, 0, 0, 0.45);
+  backdrop-filter: blur(18px);
+  /* Opt back in: an overlay entry is click-through until it does. */
+  pointer-events: auto;
+  overflow: hidden;
+  animation: ot-pop 0.34s cubic-bezier(0.2, 0.9, 0.25, 1);
+}
+
+.ot-float-grip {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 26px;
+  cursor: grab;
+  background: linear-gradient(180deg, color-mix(in srgb, var(--ot-text) 6%, transparent), transparent);
+}
+
+.ot-float-grip:active {
+  cursor: grabbing;
+}
+
+.ot-float-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding-top: 2px;
+}
+
+/* The grip inside the expanded header: a small hit target that reads as one. */
+.ot-float-head .ot-grip {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 24px;
+  margin-left: -4px;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--ot-text-dim);
+  line-height: 0;
+}
+
+.ot-float-title {
+  font-size: 11.5px;
+  font-weight: 620;
+  letter-spacing: 0.05em;
+  color: var(--ot-text-dim);
+  text-transform: uppercase;
+}
+
+.ot-float-ring {
+  position: relative;
+  width: 142px;
+  height: 142px;
+  margin: 2px auto 0;
+}
+
+.ot-float-time {
+  font-size: 30px;
+}
+
+.ot-float-next {
+  padding: 9px 11px;
+  border: 1px solid var(--ot-border);
+  border-radius: 11px;
+  background: color-mix(in srgb, var(--ot-layer-1) 80%, transparent);
+}
+
+/*
+ * The "what is running now" line, when the number is counting that row down.
+ *
+ * These three classes existed in the markup with no rule behind them, so the
+ * title and its `剩余 N 分` were plain inline text: they ran together as
+ * `示例活动甲剩余 233 分` and the dot was a zero-size span. One flex row with a
+ * real dot, an ellipsised title, and a divider under it — the same grammar the
+ * 跨天 chip uses one block below.
+ */
+.ot-float-now-line {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+  margin-bottom: 7px;
+  padding-bottom: 7px;
+  border-bottom: 1px dashed var(--ot-border);
+  font-size: 11.5px;
+}
+
+.ot-float-now-dot {
+  flex: none;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--ot-accent);
+}
+
+.ot-float-now-title {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 600;
+}
+
+/* The multi-day task when something else owns the ring: one line, never gone.
+   It is the background of the whole week, and "it disappeared because a pomodoro
+   was running" is how a feature loses trust. */
+.ot-float-span {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+  margin-bottom: 6px;
+  padding-bottom: 6px;
+  border-bottom: 1px dashed var(--ot-border);
+  font-size: 11.5px;
+}
+
+.ot-float-span-tag {
+  flex: none;
+  padding: 1px 6px;
+  border: 1px solid color-mix(in srgb, var(--ot-accent) 32%, transparent);
+  border-radius: 999px;
+  color: color-mix(in srgb, var(--ot-accent) 84%, var(--ot-text));
+  font-size: 9px;
+  letter-spacing: 0.04em;
+}
+
+.ot-float-span-title {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 600;
+}
+
+.ot-float-next-title {
+  font-size: 12.5px;
+  font-weight: 620;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ot-float-next-meta {
+  color: var(--ot-text-dim);
+  font-size: 11px;
+  margin-top: 2px;
+}
+
+.ot-float-list {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  scrollbar-width: thin;
+}
+
+.ot-float-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 8px;
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--ot-text) 5%, transparent);
+  font-size: 12px;
+}
+
+.ot-float-row[data-phase="current"] {
+  background: color-mix(in srgb, var(--ot-accent) 18%, transparent);
+}
+
+.ot-float-row-time {
+  flex: none;
+  white-space: nowrap;
+  color: var(--ot-text-dim);
+  font-variant-numeric: tabular-nums;
+  font-size: 11px;
+}
+
+.ot-float-row-title {
+  min-width: 0;
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ot-float-foot {
+  display: flex;
+  gap: 6px;
+  justify-content: center;
+}
+
+/* The mini card is a four-lane row, and the lanes are declared rather than left
+   to flex.
+   
+   Flex used to distribute this: the grip, the ring, the text and the two buttons
+   all competed for 248 px, and with the text able to shrink to nothing the two
+   buttons ended up *left of the grip* with the clock running under them â€” which
+   is exactly what "æŒ‰é’®å’Œæ•°å­—æœ‰é‡å " looks like on screen. Declaring the columns
+   makes the geometry a fact instead of an outcome: 30 px of grip, 30 px of ring,
+   the buttons at their natural width, and the text taking whatever is left.
+   `scripts/../.tools/browser-click.mjs` measures every lane and fails if two of
+   them overlap, so this cannot quietly come back. */
+.ot-float-mini {
+  /* The inline style carries the position; these are the same values restated
+     so a styling regression cannot leave the pill laid out in flow. */
+  position: fixed;
+  right: 18px;
+  bottom: 18px;
+  z-index: 30;
+  display: grid;
+  grid-template-columns: 30px 30px minmax(0, 1fr) auto;
+  /* The first row is the familiar ring + clock + actions. The agenda rail is a
+     second row spanning every column: it gets the whole inner width, so a title
+     like 示例课程甲 is not squeezed into the narrow column beside the ring.
+     Grip / ring / body / actions stay the first four children in that order (the
+     click harness asserts their lane geometry). */
+  grid-template-areas:
+    "grip ring body actions"
+    "rail rail rail rail";
+  align-items: center;
+  column-gap: 8px;
+  /* The resting capsule grows with its agenda rows. Height is deliberately not
+     fixed: the rail is the feature. `min-height` keeps the one-line/idle shape
+     the familiar 60 px pill, and panel.js clears the CSS `bottom` as soon as a
+     remembered inline `top` exists, so auto height cannot stretch between them. */
+  min-height: 60px;
+  /* Slimmer vertically by tightening the header and rail, not by dropping rows:
+     the 30 px ring sits in a 38 px grip/header row (down from 42), the outer
+     padding is 8 px (down from 9), and each rail row (styles-relay.css) is
+     18.3 px instead of 19.6 px. A two-row capsule goes from 107 px to 96.6 px —
+     a touch below the original after the earlier 77 px / 84.6 px passes felt
+     too tight; all labels, titles, times and captions stay. */
+  padding: 8px 8px 8px 6px;
+  border: 1px solid var(--ot-border-strong);
+  border-radius: 22px;
+  background: var(--ot-overlay);
+  box-shadow: 0 14px 34px rgba(0, 0, 0, 0.4);
+  backdrop-filter: blur(16px);
+  /* Opt back in: an overlay entry is click-through until it does. */
+  pointer-events: auto;
+  cursor: default;
+  overflow: hidden;
+  animation: ot-pop 0.3s cubic-bezier(0.2, 0.9, 0.25, 1);
+}
+
+/* The card's own header text is not a hit target for selection, so a drag that
+   starts on the clock keeps moving the card instead of highlighting digits. */
+.ot-float-mini-time,
+.ot-float-mini-meta,
+.ot-float-title {
+  user-select: none;
+}
+
+/* The mini card's grip: a 30 px lane on the left edge, the size of a thumb. */
+.ot-float-mini .ot-grip {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 38px;
+  margin-left: -4px;
+  padding: 0;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--ot-text-dim);
+  line-height: 0;
+}
+
+.ot-float-mini .ot-grip:hover {
+  background: color-mix(in srgb, var(--ot-text) 8%, transparent);
+}
+
+.ot-float-mini > .ot-grip { grid-area: grip; }
+.ot-float-mini > .ot-float-mini-ring { grid-area: ring; }
+.ot-float-mini > .ot-float-mini-body { grid-area: body; }
+.ot-float-mini > .ot-float-mini-actions { grid-area: actions; }
+.ot-float-mini > .ot-float-mini-railwrap {
+  grid-area: rail;
+  align-self: stretch;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  margin-top: 3px;
+}
+
+/* Grow and close, side by side at the right edge â€” the same pair the expanded
+   card carries, so "æ”¶èµ·" is one click from either state. */
+.ot-float-mini-actions {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  flex: none;
+  align-self: center;
+}
+
+.ot-float-mini-actions .ot-btn {
+  height: 22px;
+  min-width: 24px;
+  padding: 0 4px;
+}
+
+.ot-float-mini-ring {
+  width: 30px;
+  height: 30px;
+  flex: none;
+}
+
+/* Number and its caption on one line: `3时52分 后结束` reads as a sentence, and
+   the caption is small because it is the unit, not a second headline. */
+.ot-float-mini-headline {
+  display: flex;
+  align-items: baseline;
+  gap: 4px;
+  min-width: 0;
+  line-height: 1.1;
+  /* The caption used to paint past this row and under the expand button. The row
+     is clipped at the body column and the caption below gives way instead. */
+  overflow: hidden;
+}
+
+.ot-float-mini-time {
+  flex: 0 0 auto;
+  font-size: 18px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.1;
+  white-space: nowrap;
+}
+
+/* A long countdown (`23时24分`, `1天22时`) at 18 px plus its caption fits the
+   content-fit capsule up to 288 px; only a genuinely longer string drops a size.
+   The switch is decided from the string in panel.js; this is only the face. */
+.ot-float-mini-time-compact {
+  font-size: 13px;
+  letter-spacing: -0.02em;
+}
+
+/*
+ * The compact row tightens the gap and the caption too.
+ *
+ * The estimate above only knows the string; it does not know the text column,
+ * and that column is not a constant: the action buttons' natural width differs
+ * with the theme's icon/padding, so the same card measured 100 px in one build
+ * and ~95 px in the app. A caption that needed 31.5 px then ellipsised to `后…`
+ * — the number fit, the word explaining it did not. Compact mode therefore
+ * budgets for ~88 px: 13 px number + 4 px gap + 9.5 px caption.
+ */
+.ot-float-mini-headline-compact {
+  gap: 4px;
+}
+
+.ot-float-mini-headline-compact .ot-float-mini-caption {
+  font-size: 9.5px;
+}
+
+.ot-float-mini-caption {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  /* The annotation accent, not the theme ink — see `--ot-float-accent`. */
+  color: var(--ot-float-accent);
+  font-size: 10px;
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+}
+
+.ot-float-mini-meta {
+  color: var(--ot-text-dim);
+  font-size: 10.5px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ot-float-mini-body {
+  min-width: 0;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  /* Hard stop for anything the row still cannot fit: text may be ellipsised, but
+     it may never be painted over the controls. */
+  overflow: hidden;
+}
+
+/* -------------------------------------------------------- layout hardening */
+
+/* The panel is rendered into whatever column the host gives it, and that column
+   can be much narrower than the design width (a right sidebar open, a resized
+   window, a DPI change the renderer has not caught up with). Nothing in here may
+   then paint past the panel: a card that overflows is clipped mid-sentence and
+   grows a horizontal scrollbar, which is what the import page did. So every
+   container is allowed to shrink, every flex row wraps, and long unbroken text
+   (a pasted path, a workbook name) wraps instead of stretching its row. */
+.ot-root,
+.ot-body,
+.ot-view,
+.ot-card,
+.ot-card-pad,
+.ot-field,
+.ot-inline-form,
+.ot-row,
+.ot-verdict,
+.ot-note,
+.ot-drop {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.ot-row,
+.ot-field,
+.ot-drop-actions,
+.ot-verdict-actions,
+.ot-notice-actions {
+  flex-wrap: wrap;
+}
+
+.ot-field > .ot-input,
+.ot-field > .ot-input-num {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.ot-sub,
+.ot-note,
+.ot-verdict-body,
+.ot-verdict-hints,
+.ot-feed-body,
+.ot-drop-sub,
+.ot-confirm-line,
+.ot-card-title,
+.ot-tag,
+.ot-pill {
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+
+.ot-body {
+  /* Belt and braces: if a child still overflows, clip it rather than let the
+     panel grow a scrollbar in the horizontal direction. */
+  overflow-x: hidden;
+}
+
+/* ------------------------------------------------- reading documents â†’ events */
+
+/* A row read out of a document: same timeline as any other row, different origin. */
+.ot-tag-ai {
+  background: color-mix(in srgb, var(--ot-accent-2) 18%, transparent);
+  color: color-mix(in srgb, var(--ot-accent-2) 84%, var(--ot-text));
+}
+
+.ot-chip-ai {
+  background: color-mix(in srgb, var(--ot-accent-2) 18%, transparent);
+  color: color-mix(in srgb, var(--ot-accent-2) 84%, var(--ot-text));
+}
+
+.ot-textarea {
+  margin-top: 8px;
+  width: 100%;
+  min-height: 84px;
+  resize: vertical;
+  line-height: 1.55;
+  font: inherit;
+}
+
+.ot-extract-source {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--ot-layer-2) 72%, transparent);
+  border: 1px solid var(--ot-border);
+  color: var(--ot-text-dim);
+}
+
+.ot-extract-source strong {
+  color: var(--ot-text);
+  font-size: 12.5px;
+  font-weight: 620;
+  overflow-wrap: anywhere;
+}
+
+.ot-extract {
+  margin-top: 12px;
+}
+
+.ot-extract-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 8px;
+  font-size: 12px;
+  color: var(--ot-text-dim);
+}
+
+.ot-extract-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  /* A reading can be twenty rows; the page keeps its scroll position and the
+     list scrolls inside its own box instead of pushing the reminders card away. */
+  max-height: 420px;
+  overflow-y: auto;
+  padding-right: 2px;
+}
+
+.ot-extract-row {
+  display: flex;
+  gap: 10px;
+  padding: 10px;
+  border-radius: 12px;
+  border: 1px solid var(--ot-border);
+  background: color-mix(in srgb, var(--ot-layer-2) 62%, transparent);
+  transition: opacity 0.2s ease, border-color 0.2s ease;
+}
+
+.ot-extract-row[data-included="false"] {
+  opacity: 0.5;
+  border-style: dashed;
+}
+
+.ot-extract-check {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  flex: none;
+  padding-top: 3px;
+  cursor: pointer;
+}
+
+.ot-extract-check input {
+  width: 16px;
+  height: 16px;
+  accent-color: var(--ot-accent);
+  cursor: pointer;
+}
+
+.ot-extract-check .ot-pill {
+  font-size: 9.5px;
+  padding: 1px 5px;
+  white-space: nowrap;
+}
+
+.ot-extract-body {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+/* A reading line: the shape tag sits beside the title, not above it — a "跨天"
+   chip on its own row would cost the panel a line per item. */
+.ot-extract-rowhead {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.ot-extract-rowhead .ot-extract-title {
+  flex: 1 1 auto;
+}
+
+.ot-extract-title {
+  font-weight: 580;
+}
+
+.ot-extract-when {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.ot-extract-when .ot-input {
+  min-width: 0;
+}
+
+.ot-extract-date {
+  flex: 1 1 46%;
+}
+
+.ot-extract-time {
+  flex: 1 1 22%;
+  padding-left: 6px;
+  padding-right: 4px;
+}
+
+.ot-extract-place {
+  font-size: 12px;
+}
+
+.ot-extract-note {
+  font-size: 11.5px;
+  line-height: 1.5;
+  color: var(--ot-text-dim);
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.ot-extract-foot {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-top: 10px;
+}
+
+/* --------------------------------------------------------- network deadlines */
+
+/* The tab is a page of forms, so it stacks cards with the same rhythm as the
+   settings tab rather than inventing a new layout. */
+.ot-netddl {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 4px 2px 18px;
+}
+
+/* A row the site said was due, not one a roster produced. Same shape as the
+   other origin tags so a scan down the timeline reads consistently. */
+.ot-tag-web {
+  background: color-mix(in srgb, var(--ot-accent-2) 18%, transparent);
+  color: color-mix(in srgb, var(--ot-accent-2) 84%, var(--ot-text));
+}
+
+.ot-chip-web {
+  background: color-mix(in srgb, var(--ot-accent-2) 18%, transparent);
+  color: color-mix(in srgb, var(--ot-accent-2) 84%, var(--ot-text));
+}
+
+.ot-net-tabs {
+  display: inline-flex;
+  gap: 4px;
+  padding: 3px;
+  margin: 8px 0 10px;
+  border: 1px solid var(--ot-border);
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--ot-layer-2) 55%, transparent);
+  align-self: flex-start;
+}
+
+.ot-net-tab {
+  padding: 5px 14px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--ot-text-dim);
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.ot-net-tab:hover {
+  color: var(--ot-text);
+}
+
+.ot-net-tab-on {
+  background: color-mix(in srgb, var(--ot-accent) 20%, transparent);
+  color: color-mix(in srgb, var(--ot-accent) 88%, var(--ot-text));
+  font-weight: 600;
+}
+
+.ot-net-status {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin-bottom: 8px;
+}
+
+.ot-net-path {
+  font-size: 11px;
+  opacity: 0.75;
+  word-break: break-all;
+}
+
+.ot-net-login,
+.ot-net-page {
+  display: grid;
+  grid-template-columns: minmax(180px, 1fr) minmax(180px, 1fr);
+  gap: 10px 14px;
+  margin-top: 8px;
+}
+
+.ot-net-page .ot-net-url {
+  grid-column: 1 / -1;
+}
+
+.ot-net-login-foot,
+.ot-net-actions,
+.ot-net-commit {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.ot-net-commit {
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px dashed var(--ot-border);
+}
+
+.ot-net-notes {
+  margin-top: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  opacity: 0.85;
+}
+
+.ot-net-pageinfo {
+  margin-top: 6px;
+  font-size: 11px;
+}
+
+.ot-net-repair {
+  margin-top: 12px;
+  border-left: 3px solid var(--ot-warn, #d49b3f);
+}
+
+.ot-net-repair .ot-net-actions {
+  margin-top: 10px;
+}
+
+.ot-net-recipe {
+  margin-top: 8px;
+}
+
+.ot-net-recipe ol {
+  margin: 4px 0 8px;
+  padding-left: 22px;
+  font-size: 12px;
+  line-height: 1.7;
+}
+
+.ot-net-repair-patch {
+  margin-top: 10px;
+  border-top: 1px dashed var(--ot-border);
+  padding-top: 8px;
+}
+
+.ot-net-repair-patch summary {
+  cursor: pointer;
+  font-size: 12px;
+  color: var(--ot-text-dim);
+}
+
+.ot-net-diff {
+  max-height: 320px;
+  overflow: auto;
+  margin: 8px 0 4px;
+  padding: 10px;
+  border-radius: 8px;
+  background: var(--ot-surface-2, rgba(0, 0, 0, 0.25));
+  border: 1px solid var(--ot-border);
+  font-size: 11px;
+  line-height: 1.5;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.ot-net-courses {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
+  gap: 6px 12px;
+  margin-top: 10px;
+}
+
+.ot-net-course {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 10px;
+  border: 1px solid var(--ot-border);
+  border-radius: 9px;
+  cursor: pointer;
+}
+
+.ot-net-course:hover {
+  border-color: var(--ot-border-strong);
+}
+
+.ot-net-course-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* The review list: one deadline per row, ticked by default. */
+.ot-net-rows {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 10px;
+  max-height: 420px;
+  overflow: auto;
+}
+
+.ot-net-row {
+  display: grid;
+  grid-template-columns: auto 132px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 10px;
+  border: 1px solid var(--ot-border);
+  border-radius: 9px;
+  background: color-mix(in srgb, var(--ot-layer-2) 40%, transparent);
+  cursor: pointer;
+}
+
+.ot-net-row:hover {
+  border-color: var(--ot-border-strong);
+}
+
+.ot-net-row-off {
+  opacity: 0.45;
+}
+
+.ot-net-when {
+  display: flex;
+  flex-direction: column;
+  line-height: 1.25;
+}
+
+.ot-net-when b {
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.ot-net-clock {
+  color: var(--ot-text-dim);
+  font-size: 11.5px;
+  font-variant-numeric: tabular-nums;
+}
+
+.ot-net-count {
+  font-size: 10.5px;
+  font-style: normal;
+  color: var(--ot-warn);
+}
+
+.ot-net-what {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  flex-wrap: wrap;
+}
+
+.ot-net-title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 100%;
+}
+
+.ot-net-link {
+  color: var(--ot-accent);
+  font-size: 11px;
+  text-decoration: none;
+  border-bottom: 1px dotted currentColor;
+}
+
+.ot-net-conf {
+  color: var(--ot-text-dim);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+
+@media (max-width: 720px) {
+  .ot-net-login,
+  .ot-net-page {
+    grid-template-columns: 1fr;
+  }
+
+  .ot-net-row {
+    grid-template-columns: auto minmax(0, 1fr) auto;
+  }
+
+  .ot-net-when {
+    grid-column: 2 / 3;
+  }
+}
+
+/* ---------------------------------------------------------------- timetable */
+
+/* The 课表 tab is a grid first and a wizard second, and both are pages of the
+   same "what does my week look like" question — so they stack in one column in
+   the panel body instead of opening a dialog over the timeline. */
+.ot-tt {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 4px 2px 18px;
+}
+
+/* The timetable as a section of the timeline page.
+   Same cards as before, but the tab's own outer padding is replaced by the
+   section spacing the page already uses, so the grid does not float away from
+   the calendar above it. */
+.ot-tt-embedded {
+  padding: 0;
+  margin: 12px 0 2px;
+}
+
+.ot-tt-embedded > .ot-card {
+  margin: 0;
+}
+
+.ot-tt-hint {
+  margin-top: 10px;
+  font-size: 11px;
+  line-height: 1.55;
+}
+
+/* A warning about the host half carries its own way back: restarting DeepSeek
+   Harness should not also require a page reload. */
+.ot-tt-noterow {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+/* ------------------------------------------------------------ source picker */
+
+.ot-tt-sources {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.ot-tt-source {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  grid-template-rows: auto auto;
+  gap: 2px 9px;
+  align-items: start;
+  padding: 11px 12px;
+  border: 1px solid var(--ot-border);
+  border-radius: 11px;
+  background: color-mix(in srgb, var(--ot-layer-1) 72%, transparent);
+  color: var(--ot-text);
+  text-align: left;
+  cursor: pointer;
+  font: inherit;
+  transition:
+    transform 0.2s cubic-bezier(0.2, 0.9, 0.25, 1),
+    border-color 0.2s ease,
+    background 0.2s ease;
+}
+
+.ot-tt-source:hover {
+  transform: translateY(-1px);
+  border-color: color-mix(in srgb, var(--ot-accent) 40%, var(--ot-border));
+  background: color-mix(in srgb, var(--ot-accent) 8%, var(--ot-layer-1));
+}
+
+.ot-tt-source:disabled {
+  opacity: 0.55;
+  cursor: default;
+  transform: none;
+}
+
+.ot-tt-source-icon {
+  grid-row: 1 / span 2;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 9px;
+  background: color-mix(in srgb, var(--ot-accent) 14%, transparent);
+  color: color-mix(in srgb, var(--ot-accent) 82%, var(--ot-text));
+}
+
+.ot-tt-source-title {
+  font-size: 12.5px;
+  font-weight: 620;
+}
+
+.ot-tt-source-desc {
+  font-size: 10.5px;
+  line-height: 1.45;
+  color: var(--ot-text-dim);
+}
+
+/* --------------------------------------------------------------- web source */
+
+.ot-tt-webform {
+  margin-top: 10px;
+}
+
+.ot-tt-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-top: 10px;
+}
+
+.ot-tt-browser {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  flex-wrap: wrap;
+  margin-top: 10px;
+  padding: 8px 10px;
+  border: 1px solid var(--ot-border);
+  border-radius: 9px;
+  background: color-mix(in srgb, var(--ot-layer-2) 45%, transparent);
+  font-size: 11.5px;
+}
+
+.ot-tt-dot {
+  flex: none;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--ot-idle);
+}
+
+.ot-tt-dot[data-running="true"] {
+  background: var(--ot-success);
+  animation: ot-pulse 2.4s ease-out infinite;
+}
+
+.ot-tt-browser-title {
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ot-tt-url {
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--ot-text-dim);
+  font-size: 10.5px;
+}
+
+/* ------------------------------------------------- optional direct login */
+
+/* Collapsed by default: the window flow is the default path, and a password
+   field must not be the first thing on the page. Native <details>, so opening it
+   costs no JS state and survives every store tick. */
+.ot-tt-account {
+  margin-top: 12px;
+  padding: 0 12px;
+  border: 1px solid var(--ot-border);
+  border-radius: 11px;
+  background: color-mix(in srgb, var(--ot-layer-1) 62%, transparent);
+}
+
+.ot-tt-account > summary {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 10px 0;
+  font-size: 12.5px;
+  font-weight: 620;
+  cursor: pointer;
+  list-style: none;
+}
+
+.ot-tt-account > summary::-webkit-details-marker {
+  display: none;
+}
+
+/* The caret is a border, not a glyph: it has to point right when closed and down
+   when open, and this panel has no icon font to borrow one from. */
+.ot-tt-account > summary::before {
+  content: "";
+  width: 0;
+  height: 0;
+  border-left: 5px solid color-mix(in srgb, var(--ot-text) 55%, transparent);
+  border-top: 4px solid transparent;
+  border-bottom: 4px solid transparent;
+  transition: transform 0.18s ease;
+}
+
+.ot-tt-account[open] > summary::before {
+  transform: rotate(90deg);
+}
+
+.ot-tt-account-tag {
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--ot-accent) 12%, transparent);
+  color: color-mix(in srgb, var(--ot-accent) 78%, var(--ot-text));
+  font-size: 10px;
+  font-weight: 500;
+}
+
+.ot-tt-account-body,
+.ot-tt-account-form {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.ot-tt-account-body {
+  padding-bottom: 12px;
+}
+
+.ot-tt-account-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+/* The saved line is a fact, not a warning: it stays quiet and lets the clear
+   button carry the accent. */
+.ot-tt-account-saved {
+  padding-top: 8px;
+  border-top: 1px dashed var(--ot-border);
+  font-size: 11.5px;
+  color: var(--ot-text-dim);
+}
+
+.ot-tt-account-note {
+  font-size: 10.5px;
+  line-height: 1.6;
+}
+
+/* ---------------------------------------------------- paste / document step */
+
+.ot-tt-paste {
+  display: block;
+  width: 100%;
+  min-height: 150px;
+  height: auto;
+  margin-top: 8px;
+  padding: 9px 10px;
+  resize: vertical;
+  font-family: inherit;
+  font-size: 12px;
+  line-height: 1.55;
+}
+
+.ot-tt-file {
+  max-width: 100%;
+  font-size: 11.5px;
+  color: var(--ot-text-dim);
+}
+
+.ot-tt-captured {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-top: 8px;
+  padding: 9px 10px;
+  border: 1px dashed color-mix(in srgb, var(--ot-success) 46%, var(--ot-border));
+  border-radius: 9px;
+  background: color-mix(in srgb, var(--ot-success) 8%, transparent);
+  color: var(--ot-text);
+  font-size: 11.5px;
+}
+
+/* --------------------------------------------------------------- preview step */
+
+.ot-tt-preview .ot-card-title {
+  flex-wrap: wrap;
+}
+
+.ot-tt-stats {
+  margin-left: auto;
+  color: var(--ot-text);
+  font-size: 11.5px;
+  font-weight: 600;
+  letter-spacing: 0;
+  text-transform: none;
+}
+
+.ot-tt-warnings {
+  margin-top: 10px;
+  font-size: 11.5px;
+  color: var(--ot-text-dim);
+}
+
+.ot-tt-warnings summary {
+  cursor: pointer;
+}
+
+.ot-tt-termform {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  gap: 8px 14px;
+  margin: 12px 0;
+}
+
+.ot-tt-planhead {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin: 12px 0 6px;
+  font-size: 12px;
+}
+
+.ot-tt-planrows {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  max-height: 320px;
+  overflow: auto;
+  padding-right: 2px;
+}
+
+.ot-tt-planrow {
+  display: grid;
+  grid-template-columns: auto minmax(120px, 0.9fr) minmax(0, 1.8fr);
+  align-items: center;
+  gap: 8px;
+  padding: 6px 9px;
+  border: 1px solid var(--ot-border);
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--ot-layer-2) 42%, transparent);
+  cursor: pointer;
+}
+
+.ot-tt-planrow:hover {
+  border-color: var(--ot-border-strong);
+}
+
+.ot-tt-planrow-off {
+  opacity: 0.45;
+}
+
+.ot-tt-planname {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.ot-tt-planmeta {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--ot-text-dim);
+  font-size: 11px;
+}
+
+.ot-tt-periods {
+  margin-top: 12px;
+}
+
+.ot-tt-periods-toggle {
+  padding: 0;
+  border: 0;
+  border-bottom: 1px dotted currentColor;
+  background: none;
+  color: color-mix(in srgb, var(--ot-accent) 82%, var(--ot-text));
+  font-size: 11.5px;
+  cursor: pointer;
+}
+
+.ot-tt-periodrows {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
+  gap: 6px 12px;
+  margin-top: 8px;
+}
+
+.ot-tt-periodrow {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.ot-tt-periodlabel {
+  flex: none;
+  width: 52px;
+  color: var(--ot-text-dim);
+  font-size: 11px;
+}
+
+.ot-tt-time {
+  flex: 1;
+  min-width: 0;
+  height: 28px;
+  padding: 0 5px;
+  font-variant-numeric: tabular-nums;
+}
+
+.ot-tt-periodsummary {
+  margin-top: 4px;
+  font-size: 10.5px;
+  line-height: 1.5;
+}
+
+.ot-tt-foot {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px dashed var(--ot-border);
+}
+
+.ot-tt-foot .ot-sub {
+  max-width: 46ch;
+  font-size: 11px;
+  line-height: 1.5;
+}
+
+/* The manual form is a form, not a dialog: it opens where it sits, and the
+   thing being changed (the grid behind it) stays on screen. */
+.ot-tt-manualbar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding: 2px 2px 0;
+}
+
+.ot-tt-manual {
+  margin-top: 12px;
+}
+
+.ot-tt-form {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+  gap: 8px 14px;
+  margin-top: 8px;
+}
+
+.ot-tt-sections {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.ot-tt-form-actions {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+/* ------------------------------------------------------------------- board */
+
+.ot-tt-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  margin-bottom: 10px;
+}
+
+.ot-tt-term {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  min-width: 0;
+  margin-right: 4px;
+}
+
+.ot-tt-term b {
+  max-width: 220px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 13.5px;
+  font-weight: 650;
+}
+
+.ot-tt-count {
+  white-space: nowrap;
+  font-size: 11px;
+}
+
+/* The grid scrolls sideways, never squeezes: one letter of a course name per
+   line is not a timetable. */
+.ot-tt-scroll {
+  overflow-x: auto;
+  padding-bottom: 2px;
+}
+
+.ot-tt-grid {
+  display: grid;
+  min-width: 640px;
+  border: 1px solid var(--ot-border);
+  border-radius: var(--ot-radius-sm);
+  background: color-mix(in srgb, var(--ot-layer-1) 55%, transparent);
+}
+
+.ot-tt-corner,
+.ot-tt-colhead {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  border-bottom: 1px solid var(--ot-border);
+  background: color-mix(in srgb, var(--ot-layer-2) 88%, transparent);
+  color: var(--ot-text-dim);
+  font-size: 11.5px;
+}
+
+.ot-tt-corner {
+  position: sticky;
+  left: 0;
+  z-index: 3;
+}
+
+.ot-tt-colhead small {
+  font-size: 9.5px;
+  font-variant-numeric: tabular-nums;
+  opacity: 0.7;
+}
+
+.ot-tt-colhead[data-today="true"] {
+  background: color-mix(in srgb, var(--ot-accent) 16%, var(--ot-layer-2));
+  color: color-mix(in srgb, var(--ot-accent) 88%, var(--ot-text));
+  font-weight: 650;
+}
+
+.ot-tt-rowhead {
+  position: sticky;
+  left: 0;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  justify-content: center;
+  gap: 1px;
+  padding: 2px 6px 2px 4px;
+  border-right: 1px solid var(--ot-border);
+  border-bottom: 1px dashed color-mix(in srgb, var(--ot-border) 72%, transparent);
+  background: color-mix(in srgb, var(--ot-layer-1) 96%, transparent);
+  color: var(--ot-text-dim);
+}
+
+.ot-tt-rowhead b {
+  font-size: 10.5px;
+  font-weight: 600;
+  color: var(--ot-text);
+}
+
+.ot-tt-rowhead span {
+  font-size: 9px;
+  font-variant-numeric: tabular-nums;
+  opacity: 0.78;
+}
+
+.ot-tt-cell {
+  min-width: 0;
+  border-right: 1px dashed color-mix(in srgb, var(--ot-border) 72%, transparent);
+  border-bottom: 1px dashed color-mix(in srgb, var(--ot-border) 72%, transparent);
+}
+
+.ot-tt-cell[data-today="true"] {
+  background: color-mix(in srgb, var(--ot-accent) 7%, transparent);
+}
+
+/* One grid area per overlapping course group: the span is the real section
+   count, and the blocks inside share the area so two courses cannot hide each
+   other. */
+.ot-tt-slot {
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+  padding: 2px;
+}
+
+.ot-tt-block {
+  display: flex;
+  flex: 1 1 0;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 1px;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  padding: 3px 6px;
+  border: 1px solid color-mix(in srgb, var(--ot-tt-color, var(--ot-accent)) 44%, var(--ot-border));
+  border-left-width: 3px;
+  border-radius: 7px;
+  background: color-mix(in srgb, var(--ot-tt-color, var(--ot-accent)) 15%, var(--ot-layer-1));
+  color: var(--ot-text);
+  text-align: left;
+  cursor: pointer;
+  font: inherit;
+  transition: transform 0.16s ease, border-color 0.16s ease;
+}
+
+.ot-tt-block:hover {
+  transform: translateY(-1px);
+  border-color: var(--ot-tt-color, var(--ot-accent));
+}
+
+.ot-tt-block-on {
+  outline: 2px solid color-mix(in srgb, var(--ot-tt-color, var(--ot-accent)) 62%, transparent);
+  outline-offset: -1px;
+}
+
+.ot-tt-block-name {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 11.5px;
+  font-weight: 620;
+}
+
+.ot-tt-block-place {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--ot-text-dim);
+  font-size: 9.5px;
+}
+
+.ot-tt-unscheduled {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 10px;
+}
+
+.ot-tt-unsched-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.ot-tt-unsched {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 1px;
+  min-width: 0;
+  max-width: 100%;
+  padding: 5px 9px;
+  border: 1px dashed color-mix(in srgb, var(--ot-tt-color, var(--ot-accent)) 48%, var(--ot-border));
+  border-left-width: 3px;
+  border-left-style: solid;
+  border-radius: 7px;
+  background: color-mix(in srgb, var(--ot-tt-color, var(--ot-accent)) 10%, var(--ot-layer-1));
+  color: var(--ot-text);
+  text-align: left;
+  cursor: pointer;
+  font: inherit;
+}
+
+/* ------------------------------------------------------------ course detail */
+
+.ot-tt-detail {
+  margin-top: 12px;
+}
+
+.ot-tt-detailhead {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.ot-tt-detailname {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 14px;
+  font-weight: 650;
+}
+
+.ot-tt-facts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(148px, 1fr));
+  gap: 8px 14px;
+  margin-top: 10px;
+}
+
+.ot-tt-fact {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+
+.ot-tt-fact-label {
+  color: var(--ot-text-dim);
+  font-size: 10.5px;
+}
+
+.ot-tt-fact-value {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  font-size: 12px;
+}
+
+.ot-tt-detail .ot-tt-actions {
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px dashed var(--ot-border);
+}
+
+/* --------------------------------------------------------- origin markers */
+
+/* A class row on the timeline: same shape as the other origin tags, coloured
+   with the course's own dot so it matches its block in the grid. */
+.ot-tag-course {
+  background: color-mix(in srgb, var(--ot-accent-3) 16%, transparent);
+  color: color-mix(in srgb, var(--ot-accent-3) 80%, var(--ot-text));
+}
+
+.ot-tag-dot {
+  flex: none;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+}
+
+.ot-chip-tt {
+  background: color-mix(in srgb, var(--ot-accent-3) 16%, transparent);
+  color: color-mix(in srgb, var(--ot-accent-3) 82%, var(--ot-text));
+}
+
+/* ------------------------------------------------------------------ narrow */
+
+/* Below 720 px the toolbar is a wall of buttons if it stays on one line: the
+   semester name takes its own line, and the row wraps in the order a thumb
+   would use it. */
+@media (max-width: 720px) {
+  .ot-tt-term {
+    width: 100%;
+  }
+
+  .ot-tt-planrow {
+    grid-template-columns: auto minmax(0, 1fr);
+  }
+
+  .ot-tt-planmeta {
+    grid-column: 2 / 3;
+  }
+
+  .ot-tt-stats {
+    margin-left: 0;
+    flex-basis: 100%;
+  }
+
+  .ot-tt-actions .ot-tt-file {
+    flex-basis: 100%;
+  }
+}
+
+/* -------------------------------------------------------- reduced motion */
+
+@media (prefers-reduced-motion: reduce) {
+  .ot-root *,
+  .ot-root *::before,
+  .ot-root *::after {
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.001ms !important;
+  }
+
+  .ot-aurora { animation: none; }
+}
+
+/* ---- styles-relay.css ---- */
+/** Orbit Time — the after-class relay.
+ *
+ *  The host publishes one optional `relay`: the rows that come after the run of
+ *  classes (or the next commitment) the card is about. Three surfaces draw it —
+ *  the content-fit 260–288 px capsule, the expanded in-page card's list, and the
+ *  timeline's next-up card — and this is the only sheet that knows about them, so the three cannot
+ *  drift into three readings of one fact.
+ *
+ *  Every rule here is additive: with no relay (a host half older than the field)
+ *  nothing matches, and the surfaces keep the exact shape they had before.
+ */
+
+/* ------------------------------------------------------ the dot capsule */
+
+/* The resting capsule used to be a 60 px fixed-height pill; the agenda rail
+   makes it content-sized. `.ot-float-mini` keeps `min-height: 60px`, and panel.js
+   clears the CSS `bottom` as soon as a remembered inline `top` exists. That is
+   the fix for the "giant white capsule" (`height:auto` between a top and bottom
+   anchor) without capping the number of readable rows.
+
+   `border-box` is stated for every floating card, not only the relay one, because
+   `.ot-root` is the one element the base sheet's `box-sizing: border-box` rule
+   does not reach (it matches descendants). Without it the inline width was a
+   *content* width: a card declared 348 measured 368 on screen (and the 300 px
+   row-less pill measured 320), while relay cards — which had this rule — really
+   were 348. The resting capsule is now content-fit inside 260–288 px, so its
+   width has to mean the visible box, and the expanded card still has the same
+   declared-vs-rendered gap (320 inline used to measure 346) and the drag clamp
+   uses the declared number. With `border-box`, what panel.js declares is what the
+   user sees. */
+.ot-float-mini,
+.ot-float-shell {
+  box-sizing: border-box;
+}
+
+.ot-float-mini.has-relay .ot-float-mini-body {
+  gap: 4px;
+}
+
+.ot-float-mini.has-relay .ot-float-mini-headline {
+  gap: 4px;
+  line-height: 1.1;
+}
+
+.ot-float-mini.has-relay .ot-float-mini-meta {
+  line-height: 1.3;
+}
+
+/* A relay card with a genuinely compact-bound face (a value above the 4.8 em
+   budget) keeps the full number when relay is present; normal long values like
+   `22时28分` never take the compact face in the first place now that the capsule
+   can grow to 288 px. */
+.ot-float-mini.has-relay .ot-float-mini-time-compact {
+  font-size: 18px;
+  letter-spacing: -0.02em;
+}
+
+.ot-float-mini.has-relay .ot-float-mini-caption {
+  font-size: 10px;
+}
+
+.ot-float-mini.has-relay .ot-float-mini-relay {
+  gap: 6px;
+  font-size: 10.5px;
+  line-height: 1.3;
+}
+
+/* ------------------------------------------------------ the two-lane agenda */
+
+/* The capsule's schedule rail.
+
+   It is a miniature timeline, not a second list: the left column is a single
+   vertical thread with a dot per row. Live rows use a filled accent dot with a
+   quiet pulse; the nearest departure uses a hollow ring; the rows beside it use
+   small dots. Tag, dot and title are three readings of one state so a glance can
+   stop at the dot column and still know "now" from "next" from "also next".
+
+   The rail only exists inside the floating card, so its rules are scoped to
+   `.ot-float-agenda*` and its size is driven by the row count instead of a
+   hard-coded height. */
+
+.ot-float-agenda {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+  margin-top: 2px;
+}
+
+/* The thread under the dots stops before the first and last marker, so it reads
+   as a path through the agenda rather than as a table border. */
+.ot-float-agenda::before {
+  content: "";
+  position: absolute;
+  left: 5.5px;
+  top: 10px;
+  bottom: 10px;
+  width: 1px;
+  background: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--ot-float-accent) 46%, transparent),
+    color-mix(in srgb, var(--ot-text-dim) 24%, transparent)
+  );
+  opacity: 0.62;
+  pointer-events: none;
+}
+
+.ot-float-agenda-row {
+  position: relative;
+  display: grid;
+  /* The last column is the reserved completion slot. `40px` is the width of the
+     `✓ 完成` pill, so the time and the pill can swap places without the title
+     column moving a pixel. Rows with a longer time (`明天 10:00`) grow that
+     column to the time's own width as before. */
+  grid-template-columns: 8px auto minmax(0, 1fr) minmax(40px, auto);
+  align-items: center;
+  column-gap: 4px;
+  min-width: 0;
+  padding: 2px 3px 2px 2px;
+  border-radius: 8px;
+  color: var(--ot-text);
+  font-size: 11px;
+  line-height: 1.42;
+  user-select: none;
+}
+
+/* The resting capsule is the compact edition: its rail uses 18.3 px rows and
+   1 px between them, so two rows cost 37.6 px rather than 40.2. That is a hair
+   roomier than the first dense pass (16.2 px rows, half a pixel apart) while
+   staying below the original 19.6 px rhythm. Everything is scoped to
+   `.ot-float-mini`; the expanded card keeps its 320 px room. Font sizes, tags,
+   times and hit targets are unchanged — only the air between them is. The
+   thread tracks the new row centres. */
+.ot-float-mini .ot-float-agenda {
+  gap: 1px;
+  margin-top: 0;
+}
+
+.ot-float-mini .ot-float-agenda::before {
+  top: 9px;
+  bottom: 9px;
+}
+
+.ot-float-mini .ot-float-agenda-row {
+  padding: 2px 3px 2px 2px;
+  line-height: 1.3;
+}
+
+/* Live rows sit on a faint accent wash; the nearest upcoming row gets a
+   quieter accent hint. Rows beside it stay plain so the primary answer is the
+   one the eye reaches first. */
+.ot-float-agenda-row[data-kind="current"] {
+  background: linear-gradient(
+    90deg,
+    color-mix(in srgb, var(--ot-float-accent) 14%, transparent),
+    color-mix(in srgb, var(--ot-float-accent) 3%, transparent)
+  );
+}
+
+.ot-float-agenda-row[data-kind="near"][data-relation="next"] {
+  background: color-mix(in srgb, var(--ot-float-accent) 7%, transparent);
+}
+
+.ot-float-agenda-dot {
+  position: relative;
+  z-index: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 8px;
+  height: 8px;
+  justify-self: center;
+}
+
+.ot-float-agenda-dot::before {
+  content: "";
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--ot-text-dim) 55%, transparent);
+  box-shadow: 0 0 0 2px var(--ot-overlay);
+}
+
+/* A live row: filled dot, a soft halo and one slow pulse. The animation is
+   decorative — when the user prefers reduced motion, the filled dot still says
+   "running" on its own. */
+.ot-float-agenda-row[data-kind="current"] .ot-float-agenda-dot::before {
+  width: 7px;
+  height: 7px;
+  background: var(--ot-float-accent);
+  box-shadow:
+    0 0 0 2px var(--ot-overlay),
+    0 0 0 4px color-mix(in srgb, var(--ot-float-accent) 17%, transparent);
+}
+
+.ot-float-agenda-row[data-kind="current"] .ot-float-agenda-dot::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border: 1px solid color-mix(in srgb, var(--ot-float-accent) 52%, transparent);
+  border-radius: 50%;
+  animation: ot-agenda-pulse 2.6s cubic-bezier(0.25, 0.9, 0.3, 1) infinite;
+}
+
+/* The next departure: hollow accent ring. The shape is the same as the ring on
+   the card and the notch on its dial, two sizes of one promise. */
+.ot-float-agenda-row[data-kind="near"][data-relation="next"] .ot-float-agenda-dot::before {
+  width: 8px;
+  height: 8px;
+  box-sizing: border-box;
+  background: var(--ot-overlay);
+  border: 1.6px solid var(--ot-float-accent);
+  box-shadow: 0 0 0 2px var(--ot-overlay);
+}
+
+.ot-float-agenda-row[data-kind="near"]:not([data-relation="next"]) .ot-float-agenda-dot::before {
+  width: 4px;
+  height: 4px;
+  background: color-mix(in srgb, var(--ot-float-accent) 58%, var(--ot-text-dim));
+}
+
+@keyframes ot-agenda-pulse {
+  0% { transform: scale(0.72); opacity: 0.72; }
+  65% { transform: scale(1.55); opacity: 0; }
+  100% { transform: scale(1.55); opacity: 0; }
+}
+
+.ot-float-agenda-tag {
+  flex: none;
+  min-width: 26px;
+  box-sizing: border-box;
+  padding: 0 3px;
+  border-radius: 5px;
+  background: color-mix(in srgb, var(--ot-text-dim) 10%, transparent);
+  color: var(--ot-text-dim);
+  font-size: 8.5px;
+  font-weight: 650;
+  line-height: 1.55;
+  letter-spacing: 0.03em;
+  text-align: center;
+  white-space: nowrap;
+}
+
+.ot-float-agenda-row[data-kind="current"] .ot-float-agenda-tag {
+  background: color-mix(in srgb, var(--ot-float-accent) 22%, transparent);
+  color: var(--ot-float-accent);
+}
+
+.ot-float-agenda-row[data-kind="near"][data-relation="next"] .ot-float-agenda-tag {
+  background: color-mix(in srgb, var(--ot-float-accent) 16%, transparent);
+  color: var(--ot-float-accent);
+}
+
+/* "同刻" / "重叠" / "紧接" are the neighbours, not the headline. A hint of the
+   secondary accent separates that group from the primary next row without
+   inventing a warning colour for an ordinary busy morning. */
+.ot-float-agenda-row[data-kind="near"]:not([data-relation="next"]) .ot-float-agenda-tag {
+  background: color-mix(in srgb, var(--ot-accent-2) 13%, transparent);
+  color: color-mix(in srgb, var(--ot-accent-2) 72%, var(--ot-text));
+}
+
+.ot-float-agenda-title {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 600;
+}
+
+.ot-float-agenda-row[data-kind="near"]:not([data-relation="next"]) .ot-float-agenda-title {
+  font-weight: 520;
+}
+
+.ot-float-agenda-time {
+  flex: none;
+  padding-left: 3px;
+  color: var(--ot-text-dim);
+  font-size: 9.5px;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.015em;
+  white-space: nowrap;
+}
+
+.ot-float-agenda-row[data-kind="current"] .ot-float-agenda-time {
+  color: color-mix(in srgb, var(--ot-float-accent) 68%, var(--ot-text-dim));
+}
+
+/* A quiet footnote instead of silently dropping the sixth row. The whole count
+   is in the tooltip and the open card has the complete list. */
+.ot-float-mini-more {
+  appearance: none;
+  align-self: flex-start;
+  max-width: 100%;
+  min-width: 0;
+  margin: 0;
+  padding: 1px 6px 1px 21px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--ot-float-accent);
+  font: inherit;
+  font-size: 9.5px;
+  line-height: 1.45;
+  cursor: pointer;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ot-float-mini-more:hover {
+  background: color-mix(in srgb, var(--ot-float-accent) 10%, transparent);
+}
+
+/* A running pomodoro still owns the headline. When agenda rows take over the
+   old grey meta line, this keeps the subject ("what am I focusing on?") in the
+   header without stealing a row from the schedule rail. */
+.ot-float-mini-focus {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--ot-text-dim);
+  font-size: 10.5px;
+  line-height: 1.35;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Once rows sit above the relay, a faint dashed rule marks the change from the
+   "now / next" rail to "after this run". Without rows the relay is still the
+   old direct third line. */
+.ot-float-mini.has-agenda .ot-float-mini-relay {
+  margin-top: 2px;
+  padding-top: 4px;
+  border-top: 1px dashed color-mix(in srgb, var(--ot-float-accent) 28%, var(--ot-border));
+}
+
+/* `课后` is a label and `19:10 示例活动甲` is the fact; drawing both as one grey
+   string made the label read as the start of a place name. The tag is the same
+   accent chip the expanded card uses for 跨天, one size down so the pill keeps a
+   single visual weight. */
+.ot-float-mini-relay {
+  display: flex;
+  align-items: baseline;
+  gap: 5px;
+  min-width: 0;
+  color: var(--ot-text-dim);
+  font-size: 10px;
+  line-height: 1.25;
+  /* The grip is the drag handle, so a press on this line must not select text
+     instead of doing nothing. */
+  user-select: none;
+}
+
+.ot-float-mini-relay-tag {
+  flex: none;
+  padding: 0 4px;
+  border-radius: 5px;
+  /* The card's own accent, not the theme ink: `--dsw-alias-brand-primary` is
+     `#0f1115` in this theme, and the tag came out grey. See `.ot-root`. */
+  background: color-mix(in srgb, var(--ot-float-accent) 14%, transparent);
+  color: var(--ot-float-accent);
+  font-size: 9px;
+  letter-spacing: 0.04em;
+}
+
+/* The items are one sentence: `19:10 示例活动甲 · 明天 09:00 示例实验`. It is
+   ellipsised rather than wrapped because a pill that grows a fourth line is no
+   longer a pill, and the title attribute carries the whole list instead. */
+.ot-float-mini-relay-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* ------------------------------------------------- the expanded card list */
+
+/* Where the run lets out. It sits *between* rows, not above the list: the rows
+   above it still belong to this run, the rows below are the rest of the day, and
+   the divider is the boundary statement. Same grammar as the card's 然后 rule —
+   a word centred in two fading rules — so it reads as a division of one list
+   rather than as the heading of a second one. */
+.ot-float-list-mark {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--ot-float-accent);
+  font-size: 10px;
+  letter-spacing: 0.06em;
+  white-space: nowrap;
+  user-select: none;
+}
+
+.ot-float-list-mark::before,
+.ot-float-list-mark::after {
+  content: "";
+  flex: 1;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, var(--ot-border), transparent);
+}
+
+/* The rows the relay names, marked once with the accent: enough to read "these
+   belong together" at a glance, quiet enough not to compete with the running
+   row's fill. The inset bar follows the row's 8 px radius. */
+.ot-float-row[data-relay="true"] {
+  background: color-mix(in srgb, var(--ot-float-accent) 9%, transparent);
+  box-shadow: inset 2px 0 0 color-mix(in srgb, var(--ot-float-accent) 62%, transparent);
+}
+
+/* ------------------------------------------------------- the next-up card */
+
+/* The lanes share one column so the relay can sit under all of them. As a direct
+   child of the row-shaped `.ot-next` it would be drawn beside the countdown — the
+   one place the strip is not allowed to be, because it is about the rows after
+   the run, not about the lane it would land in. */
+.ot-next-lanes {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.ot-next-relay {
+  display: flex;
+  align-items: baseline;
+  gap: 7px;
+  min-width: 0;
+  margin-top: 9px;
+  padding-top: 8px;
+  /* Accent-tinted rather than the theme's plain border: this rule says "past
+     here, not this run", and the neutral border was invisible on the light
+     theme's card at 1 px. */
+  border-top: 1px dashed color-mix(in srgb, var(--ot-float-accent) 32%, var(--ot-border));
+  color: var(--ot-text-dim);
+  font-size: 11.5px;
+}
+
+.ot-next-relay-tag {
+  flex: none;
+  padding: 0 6px;
+  border-radius: 5px;
+  background: color-mix(in srgb, var(--ot-float-accent) 13%, transparent);
+  color: var(--ot-float-accent);
+  font-size: 10px;
+  font-weight: 600;
+}
+
+.ot-next-relay-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* ------------------------------------------------- expanded card agenda */
+
+/* The open card shows every live row, not the capsule's five-row budget. The same
+   rail grammar (filled dots, 正在 tags, accent wash) carries over, with one more
+   pixel of type because there is a whole 320 px card to read it on. */
+.ot-float-agenda-expanded {
+  margin: 0 0 8px;
+  padding-bottom: 7px;
+  border-bottom: 1px dashed var(--ot-border);
+  gap: 2px;
+}
+
+.ot-float-agenda-expanded .ot-float-agenda-row {
+  padding: 3px 6px 3px 2px;
+  font-size: 11.5px;
+}
+
+/* Rows immediately around the next departure: a second, quieter accent from the
+   relay's palette. They share one left bar; the word pill only appears on rows
+   that are not the nearest one (which the top title already names). */
+.ot-float-row[data-near="true"] {
+  background: color-mix(in srgb, var(--ot-accent-2) 8%, transparent);
+  box-shadow: inset 2px 0 0 color-mix(in srgb, var(--ot-accent-2) 56%, transparent);
+}
+
+.ot-float-row-near-tag {
+  flex: none;
+  padding: 0 4px;
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--ot-accent-2) 16%, transparent);
+  color: color-mix(in srgb, var(--ot-accent-2) 74%, var(--ot-text));
+  font-size: 9px;
+  font-weight: 650;
+  line-height: 1.6;
+  white-space: nowrap;
+}
+
+/* ------------------------------------------------- next-up card extra lanes */
+
+/* The panel's NextCard follows the capsule: extra live rows sit under the
+   primary running lane, inside the "now" side of the divider, and the tight
+   neighbours sit under the next lane. Both use the same labels, one typographic
+   step quieter than the two headline lanes. */
+.ot-next-alsonow {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-top: 7px;
+  padding: 6px 8px;
+  border-left: 2px solid color-mix(in srgb, var(--ot-accent) 44%, transparent);
+  border-radius: 0 9px 9px 0;
+  background: color-mix(in srgb, var(--ot-accent) 5%, transparent);
+}
+
+.ot-next-side-row {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  column-gap: 7px;
+  min-width: 0;
+  font-size: 11.5px;
+  line-height: 1.45;
+}
+
+.ot-next-side-tag {
+  flex: none;
+  padding: 0 5px;
+  border-radius: 5px;
+  background: color-mix(in srgb, var(--ot-accent) 16%, transparent);
+  color: color-mix(in srgb, var(--ot-accent) 82%, var(--ot-text));
+  font-size: 9px;
+  font-weight: 650;
+  letter-spacing: 0.03em;
+  white-space: nowrap;
+}
+
+.ot-next-side-title {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 600;
+}
+
+.ot-next-side-time {
+  flex: none;
+  color: var(--ot-text-dim);
+  font-size: 10.5px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.ot-next-cluster {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-top: 8px;
+  padding: 7px 9px 8px;
+  border: 1px dashed color-mix(in srgb, var(--ot-accent-2) 30%, var(--ot-border));
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--ot-accent-2) 5%, transparent);
+}
+
+.ot-next-cluster-label {
+  color: color-mix(in srgb, var(--ot-accent-2) 76%, var(--ot-text));
+  font-size: 9.5px;
+  font-weight: 650;
+  letter-spacing: 0.1em;
+}
+
+.ot-next-cluster-row {
+  display: grid;
+  grid-template-columns: auto auto minmax(0, 1fr);
+  align-items: center;
+  column-gap: 7px;
+  min-width: 0;
+  font-size: 11.5px;
+  line-height: 1.45;
+}
+
+.ot-next-cluster-tag {
+  flex: none;
+  padding: 0 5px;
+  border-radius: 5px;
+  background: color-mix(in srgb, var(--ot-accent-2) 15%, transparent);
+  color: color-mix(in srgb, var(--ot-accent-2) 78%, var(--ot-text));
+  font-size: 9px;
+  font-weight: 650;
+  letter-spacing: 0.03em;
+  white-space: nowrap;
+}
+
+.ot-next-cluster-time {
+  flex: none;
+  color: var(--ot-text-dim);
+  font-size: 10.5px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.ot-next-cluster-title {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 600;
+}
+
+/* ------------------------------------------- marking a row complete */
+
+/* One gesture in three places: the capsule's rail, the open card's live rail and
+   the open card's upcoming list. Every actionable row keeps its existing structure
+   and gets an absolutely positioned hit button over it, so the whole row is the
+   target (the grip is still the only drag handle), the row's grid or flex columns
+   are untouched, and the action adds no width and no height.
+
+   The affordance reuses the right-hand column the row already has:
+
+     rest   ● 正在   示例报名               至 23:00
+     hover  ● 正在   示例报名              ✓ 完成
+
+   The time fades out under the pill, which sits in the space the time column
+   already reserves (`minmax(44px, auto)` on the rail, a 44 px minimum on the
+   list's relative-time span), so nothing shifts when it appears. The wash is the
+   success green the timeline's quick check uses — one action, one colour,
+   whichever surface it is on. */
+
+.ot-float-agenda-row[data-actionable="true"],
+.ot-float-row[data-actionable="true"] {
+  cursor: pointer;
+}
+
+/* The hit area's parent has to be the containing block for `inset: 0`. The rail
+   row already is `position: relative`; the list row is not, so state it here. */
+.ot-float-row {
+  position: relative;
+}
+
+/* Hover, keyboard focus and the in-flight pause all draw the same state. */
+.ot-float-agenda-row[data-actionable="true"]:hover,
+.ot-float-agenda-row[data-actionable="true"]:focus-within,
+.ot-float-agenda-row[data-busy="true"] {
+  background: linear-gradient(
+    90deg,
+    color-mix(in srgb, var(--ot-success) 16%, transparent),
+    color-mix(in srgb, var(--ot-success) 4%, transparent)
+  );
+  outline: 1px solid color-mix(in srgb, var(--ot-success) 36%, transparent);
+  outline-offset: -1px;
+}
+
+/* The list rows already own their background for 期间/relay; the hover wash
+   replaces it (the relay's left bar is a box-shadow and stays put). */
+.ot-float-row[data-actionable="true"]:hover,
+.ot-float-row[data-actionable="true"]:focus-within,
+.ot-float-row[data-busy="true"] {
+  background: color-mix(in srgb, var(--ot-success) 11%, transparent);
+  outline: 1px solid color-mix(in srgb, var(--ot-success) 36%, transparent);
+  outline-offset: -1px;
+}
+
+.ot-float-agenda-row[data-actionable="true"] .ot-float-agenda-time,
+.ot-float-row[data-actionable="true"] .ot-float-row-when {
+  transition: opacity 0.12s ease;
+}
+
+.ot-float-agenda-row[data-actionable="true"]:hover .ot-float-agenda-time,
+.ot-float-agenda-row[data-actionable="true"]:focus-within .ot-float-agenda-time,
+.ot-float-agenda-row[data-busy="true"] .ot-float-agenda-time,
+.ot-float-row[data-actionable="true"]:hover .ot-float-row-when,
+.ot-float-row[data-actionable="true"]:focus-within .ot-float-row-when,
+.ot-float-row[data-busy="true"] .ot-float-row-when {
+  opacity: 0;
+}
+
+/* The reserved column for the list's relative time: the pill is 44 px including
+   its border, so a short `就是现在` cannot be narrower than the button that takes
+   its place. */
+.ot-float-row-when {
+  flex: none;
+  min-width: 44px;
+  text-align: right;
+  white-space: nowrap;
+}
+
+/* The hit area. `inset: 0` covers the row without joining the grid or the flex
+   row; its only child is the pill, pinned to the same right edge the time used. */
+.ot-float-agenda-hit,
+.ot-float-row-hit {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.ot-float-agenda-hit {
+  padding-right: 5px;
+}
+
+/* The open card's live rail pads rows a pixel further on the right. */
+.ot-float-agenda-expanded .ot-float-agenda-hit {
+  padding-right: 6px;
+}
+
+.ot-float-row-hit {
+  padding-right: 8px;
+}
+
+.ot-float-agenda-hit:focus,
+.ot-float-row-hit:focus {
+  outline: none;
+}
+
+.ot-float-agenda-hit:focus-visible,
+.ot-float-row-hit:focus-visible {
+  outline: 2px solid color-mix(in srgb, var(--ot-success) 72%, var(--ot-text));
+  outline-offset: -2px;
+}
+
+.ot-float-agenda-hit[data-busy="true"],
+.ot-float-row-hit[data-busy="true"] {
+  cursor: progress;
+}
+
+/* The completion pill: the same tinted-tag grammar as 正在 / 课后, in the success
+   green of the timeline's quick check. Hidden at rest; crossfades in when the row
+   is hovered or focused, and stays for the in-flight pause. */
+.ot-float-done-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  flex: none;
+  padding: 1px 5px 1px 4px;
+  border: 1px solid color-mix(in srgb, var(--ot-success) 46%, transparent);
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--ot-success) 18%, var(--ot-overlay));
+  color: color-mix(in srgb, var(--ot-success) 86%, var(--ot-text));
+  font-size: 9.5px;
+  font-weight: 650;
+  line-height: 1.35;
+  letter-spacing: 0.01em;
+  white-space: nowrap;
+  opacity: 0;
+  transform: translateX(3px);
+  transition: opacity 0.14s ease, transform 0.14s ease;
+  pointer-events: none;
+}
+
+.ot-float-agenda-row[data-actionable="true"]:hover .ot-float-done-pill,
+.ot-float-agenda-row[data-actionable="true"]:focus-within .ot-float-done-pill,
+.ot-float-agenda-row[data-busy="true"] .ot-float-done-pill,
+.ot-float-row[data-actionable="true"]:hover .ot-float-done-pill,
+.ot-float-row[data-actionable="true"]:focus-within .ot-float-done-pill,
+.ot-float-row[data-busy="true"] .ot-float-done-pill,
+.ot-float-agenda-hit:active .ot-float-done-pill,
+.ot-float-row-hit:active .ot-float-done-pill {
+  opacity: 1;
+  transform: none;
+}
+
+/* While the request is in flight the check becomes a turning arrow. Same 10 px, so
+   the pill still fits its reserved column and the row cannot jump. */
+.ot-float-agenda-hit[data-busy="true"] .ot-float-done-pill svg,
+.ot-float-row-hit[data-busy="true"] .ot-float-done-pill svg {
+  animation: ot-float-done-spin 0.8s linear infinite;
+}
+
+@keyframes ot-float-done-spin {
+  to { transform: rotate(360deg); }
+}
+
+/* The visible "done" acknowledgement: a brief green halo around the card, by which
+   time the row has already left the rail and the clock has advanced to the next
+   commitment. A pseudo-element adds no height and no width. */
+.ot-float-mini.is-just-done::after,
+.ot-float-shell.is-just-done::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 4;
+  border: 2px solid var(--ot-success);
+  border-radius: inherit;
+  pointer-events: none;
+  animation: ot-float-done-glow 1.25s cubic-bezier(0.2, 0.8, 0.3, 1) both;
+}
+
+@keyframes ot-float-done-glow {
+  0% { opacity: 0; box-shadow: 0 0 0 0 color-mix(in srgb, var(--ot-success) 32%, transparent); }
+  16% { opacity: 0.95; }
+  60% { opacity: 0.55; }
+  100% { opacity: 0; box-shadow: 0 0 0 6px transparent; }
+}
+
+/* Out of flow, so it is never a grid item of the capsule or of the expanded card.
+   The sentence is what says "done, no longer tracking" to a screen reader. */
+.ot-float-live {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  border: 0;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ot-float-agenda-row[data-kind="current"] .ot-float-agenda-dot::after {
+    animation: none;
+    opacity: 0;
+  }
+}
+
+/* ---- styles-timetable.css ---- */
+/**
+ * The timetable's second layer: every arrangement that is not a class.
+ *
+ * Dashed and translucent on purpose: these blocks share cells with the solid
+ * course blocks, so the visual grammar has to say "this is not the timetable"
+ * before the reader has to. The colour comes from `--ot-tt-event-color`, set
+ * per origin below, so a club meeting, an AI row and a web deadline are told
+ * apart at a glance without a legend taking a row off the grid.
+ *
+ * Everything here is grid placement — no absolute positioning: an event block
+ * is a sibling grid item of the course slot whose cell it shares.
+ */
+
+.ot-tt-event {
+  --ot-tt-event-color: var(--ot-accent);
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  align-self: stretch;
+  justify-self: stretch;
+  gap: 0;
+  min-width: 0;
+  overflow: hidden;
+  margin: 2px;
+  padding: 1px 5px;
+  border: 1px dashed color-mix(in srgb, var(--ot-tt-event-color) 66%, var(--ot-border));
+  border-left-width: 3px;
+  border-radius: 7px;
+  background: color-mix(in srgb, var(--ot-tt-event-color) 13%, transparent);
+  color: var(--ot-text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: background 0.16s ease, border-color 0.16s ease;
+}
+
+.ot-tt-event:hover {
+  border-color: var(--ot-tt-event-color);
+  background: color-mix(in srgb, var(--ot-tt-event-color) 22%, transparent);
+}
+
+.ot-tt-event:focus-visible {
+  outline: 2px solid color-mix(in srgb, var(--ot-tt-event-color) 70%, transparent);
+  outline-offset: -1px;
+}
+
+/* Happening now: the one block on the board that deserves a solid edge. */
+.ot-tt-event[data-phase="current"] {
+  border-style: solid;
+  background: color-mix(in srgb, var(--ot-tt-event-color) 20%, transparent);
+}
+
+/* Already over: still legible, clearly not the thing to look at. */
+.ot-tt-event[data-phase="past"] {
+  opacity: 0.55;
+}
+
+.ot-tt-event-time {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: color-mix(in srgb, var(--ot-tt-event-color) 78%, var(--ot-text));
+  font-size: 9.5px;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.35;
+}
+
+.ot-tt-event-title {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 11px;
+  font-weight: 620;
+  line-height: 1.3;
+}
+
+.ot-tt-event-place {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--ot-text-dim);
+  font-size: 9px;
+  line-height: 1.25;
+  opacity: 0.72;
+}
+
+/**
+ * The rail: an event that shares its cell with a class.
+ *
+ * It takes the right half of the cell and lets the class keep the left half —
+ * no absolute positioning, and neither block can hide the other. The place line
+ * is dropped because half a column has no room for three lines.
+ */
+.ot-tt-event-rail {
+  justify-self: end;
+  width: calc(50% - 4px);
+  margin-right: 2px;
+  padding: 1px 4px;
+}
+
+.ot-tt-event-rail .ot-tt-event-place {
+  display: none;
+}
+
+/* Origin colour: the source says where the arrangement came from, and the
+   colour says it again without taking a line of text inside a 54px row. */
+.ot-tt-event[data-origin="manual"] {
+  --ot-tt-event-color: #5b8def;
+}
+
+.ot-tt-event[data-origin="ai"] {
+  --ot-tt-event-color: #a970ff;
+}
+
+.ot-tt-event[data-origin="import"] {
+  --ot-tt-event-color: #38d6c4;
+}
+
+.ot-tt-event[data-origin="web"] {
+  --ot-tt-event-color: #f0a83c;
+}
+
+</style></head>
+<body><div class="preview-frame"><div class="ot-root ot-panel"><div class="ot-root ot-panel"><div class="ot-aurora"></div><header class="ot-header"><div class="ot-headrow"><h1 class="ot-title">Orbit Time</h1><span class="ot-subtitle">今天 · 8 条日程</span><div class="ot-headspace"></div><div class="ot-headmeta"><span class="ot-chip ot-chip-owner" title="Excel 里只抓取这些名字的行"><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex:none"><path d="M12 3.5 13.9 9.6 20 11.5l-6.1 1.9L12 19.5l-1.9-6.1L4 11.5l6.1-1.9z"></path></svg>张三 / 张老师</span><span class="ot-chip ot-chip-live" title="C:\Users\User\Desktop\示例学期日程表.xlsx">已同步 14 条</span><span class="ot-chip ot-chip-manual" title="这些是你自己加的，重新导入 Excel 也不会被覆盖"><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex:none"><path d="M12 6v12M6 12h12"></path></svg>自己加的 3 条</span><span class="ot-chip ot-chip-tt" title="从课表读到的课程；每一节课本身就是一条普通日程"><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex:none"><rect x="3.5" y="4.5" width="17" height="15" rx="2.5"></rect><path d="M3.5 9.5h17M9.5 9.5v10M15 9.5v10"></path></svg>课表 8 门 · 本周 7 节</span><span class="ot-chip"><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex:none"><circle cx="12" cy="12" r="8.5"></circle><path d="M12 7.5V12l3.2 2"></path></svg>21:59</span><button type="button" class="ot-btn ot-btn-sm ot-btn-icon" title="打开置顶悬浮小窗" aria-label="打开置顶悬浮小窗"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex:none"><path d="M14 4.5h5.5V10M10 19.5H4.5V14M19.5 4.5 13 11M4.5 19.5 11 13"></path></svg></button></div></div></header><nav class="ot-tabs" role="tablist"><button type="button" class="ot-tab" data-active="false">日程时间轴<span class="ot-badge">14</span></button><button type="button" class="ot-tab" data-active="true">日程时间轴 · 日历</button><button type="button" class="ot-tab" data-active="false">日程时间轴 · 加一条</button><button type="button" class="ot-tab" data-active="false">日程时间轴 · 改一条</button><button type="button" class="ot-tab" data-active="false">日程时间轴 · 放在明天</button><button type="button" class="ot-tab" data-active="false">日程时间轴 · 跨天任务</button><button type="button" class="ot-tab" data-active="false">日程时间轴 · 课表</button><button type="button" class="ot-tab" data-active="false">日程时间轴 · 导入课表</button><button type="button" class="ot-tab" data-active="false">番茄专注<span class="ot-badge">18:00</span></button><button type="button" class="ot-tab" data-active="false">AI 助手</button><button type="button" class="ot-tab" data-active="false">网络 DDL</button><button type="button" class="ot-tab" data-active="false">设置 / 导入</button></nav><div class="ot-body"><div><div class="ot-daybar"><div class="ot-daylist"><button type="button" class="ot-daychip" data-active="false"><span>周三</span><b>16</b></button><button type="button" class="ot-daychip" data-active="false"><span>周四</span><b>17</b></button><button type="button" class="ot-daychip" data-active="true"><span>今天</span><b>18</b><i></i></button><button type="button" class="ot-daychip" data-active="false"><span>周六</span><b>19</b><i></i></button><button type="button" class="ot-daychip" data-active="false"><span>周日</span><b>20</b></button><button type="button" class="ot-daychip" data-active="false"><span>周一</span><b>21</b></button><button type="button" class="ot-daychip" data-active="false"><span>周二</span><b>22</b></button></div><div class="ot-headspace"></div><button type="button" class="ot-btn ot-btn-sm ot-btn-primary"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 6v12M6 12h12"></path></svg>加一条</button><button type="button" class="ot-btn ot-btn-sm ot-btn-primary"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="5" width="17" height="15.5" rx="2.5"></rect><path d="M3.5 10h17M8 3.5v3.5M16 3.5v3.5"></path></svg>日历</button><button type="button" class="ot-btn ot-btn-sm"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M20 11a8 8 0 1 0-2.4 5.7M20 5.5V11h-5.5"></path></svg></button></div><section class="ot-cal"><div class="ot-cal-head"><button type="button" class="ot-btn ot-btn-sm ot-btn-icon ot-cal-flip" title="上一个月" aria-label="上一个月"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex:none"><path d="M14.5 5.5 8 12l6.5 6.5"></path></svg></button><div class="ot-cal-title"><b>2026 年 12 月</b><span class="ot-sub">12 月 18 日 · 周五</span></div><div class="ot-cal-summary">5 天有日程 · 共 13 条</div><div class="ot-headspace"></div><button type="button" class="ot-btn ot-btn-primary ot-btn-sm" title="在选中的这一天加一条自己的日程" aria-label="在选中的这一天加一条自己的日程"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex:none"><path d="M12 6v12M6 12h12"></path></svg>加一条</button><button type="button" class="ot-btn ot-btn-sm" disabled="" title="回到今天所在的月份" aria-label="回到今天所在的月份"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex:none"><rect x="3.5" y="5" width="17" height="15.5" rx="2.5"></rect><path d="M3.5 10h17M8 3.5v3.5M16 3.5v3.5"></path></svg>今天</button><button type="button" class="ot-btn ot-btn-sm ot-btn-icon ot-cal-flip" title="下一个月" aria-label="下一个月"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex:none"><path d="M9.5 5.5 16 12l-6.5 6.5"></path></svg></button></div><div class="ot-cal-week"><span>一</span><span>二</span><span>三</span><span>四</span><span>五</span><span>六</span><span>日</span></div><div class="ot-cal-grid"><div class="ot-cal-weekrow"><div class="ot-cal-days"><button type="button" class="ot-cal-cell ot-enter" data-outside="true" data-today="false" data-selected="false" data-marked="false" title="11 月 30 日 周一
+没有日程"><span class="ot-cal-daynum">30</span><span class="ot-cal-marks"></span></button><button type="button" class="ot-cal-cell ot-enter" data-outside="false" data-today="false" data-selected="false" data-marked="false" title="12 月 1 日 周二
+没有日程"><span class="ot-cal-daynum">1</span><span class="ot-cal-marks"></span></button><button type="button" class="ot-cal-cell ot-enter" data-outside="false" data-today="false" data-selected="false" data-marked="false" title="12 月 2 日 周三
+没有日程"><span class="ot-cal-daynum">2</span><span class="ot-cal-marks"></span></button><button type="button" class="ot-cal-cell ot-enter" data-outside="false" data-today="false" data-selected="false" data-marked="false" title="12 月 3 日 周四
+没有日程"><span class="ot-cal-daynum">3</span><span class="ot-cal-marks"></span></button><button type="button" class="ot-cal-cell ot-enter" data-outside="false" data-today="false" data-selected="false" data-marked="false" title="12 月 4 日 周五
+没有日程"><span class="ot-cal-daynum">4</span><span class="ot-cal-marks"></span></button><button type="button" class="ot-cal-cell ot-enter" data-outside="false" data-today="false" data-selected="false" data-marked="false" title="12 月 5 日 周六
+没有日程"><span class="ot-cal-daynum">5</span><span class="ot-cal-marks"></span></button><button type="button" class="ot-cal-cell ot-enter" data-outside="false" data-today="false" data-selected="false" data-marked="false" title="12 月 6 日 周日
+没有日程"><span class="ot-cal-daynum">6</span><span class="ot-cal-marks"></span></button></div></div><div class="ot-cal-weekrow"><div class="ot-cal-days"><button type="button" class="ot-cal-cell ot-enter" data-outside="false" data-today="false" data-selected="false" data-marked="false" title="12 月 7 日 周一
+没有日程"><span class="ot-cal-daynum">7</span><span class="ot-cal-marks"></span></button><button type="button" class="ot-cal-cell ot-enter" data-outside="false" data-today="false" data-selected="false" data-marked="false" title="12 月 8 日 周二
+没有日程"><span class="ot-cal-daynum">8</span><span class="ot-cal-marks"></span></button><button type="button" class="ot-cal-cell ot-enter" data-outside="false" data-today="false" data-selected="false" data-marked="false" title="12 月 9 日 周三
+没有日程"><span class="ot-cal-daynum">9</span><span class="ot-cal-marks"></span></button><button type="button" class="ot-cal-cell ot-enter" data-outside="false" data-today="false" data-selected="false" data-marked="false" title="12 月 10 日 周四
+没有日程"><span class="ot-cal-daynum">10</span><span class="ot-cal-marks"></span></button><button type="button" class="ot-cal-cell ot-enter" data-outside="false" data-today="false" data-selected="false" data-marked="false" title="12 月 11 日 周五
+没有日程"><span class="ot-cal-daynum">11</span><span class="ot-cal-marks"></span></button><button type="button" class="ot-cal-cell ot-enter" data-outside="false" data-today="false" data-selected="false" data-marked="false" title="12 月 12 日 周六
+没有日程"><span class="ot-cal-daynum">12</span><span class="ot-cal-marks"></span></button><button type="button" class="ot-cal-cell ot-enter" data-outside="false" data-today="false" data-selected="false" data-marked="false" title="12 月 13 日 周日
+没有日程"><span class="ot-cal-daynum">13</span><span class="ot-cal-marks"></span></button></div></div><div class="ot-cal-weekrow"><div class="ot-cal-days"><button type="button" class="ot-cal-cell ot-enter" data-outside="false" data-today="false" data-selected="false" data-marked="false" title="12 月 14 日 周一
+没有日程"><span class="ot-cal-daynum">14</span><span class="ot-cal-marks"></span></button><button type="button" class="ot-cal-cell ot-enter" data-outside="false" data-today="false" data-selected="false" data-marked="false" title="12 月 15 日 周二
+没有日程"><span class="ot-cal-daynum">15</span><span class="ot-cal-marks"></span></button><button type="button" class="ot-cal-cell ot-enter" data-outside="false" data-today="false" data-selected="false" data-marked="false" title="12 月 16 日 周三
+没有日程"><span class="ot-cal-daynum">16</span><span class="ot-cal-marks"></span></button><button type="button" class="ot-cal-cell ot-enter" data-outside="false" data-today="false" data-selected="false" data-marked="false" title="12 月 17 日 周四
+没有日程"><span class="ot-cal-daynum">17</span><span class="ot-cal-marks"></span></button><button type="button" class="ot-cal-cell ot-enter" data-outside="false" data-today="true" data-selected="true" data-marked="true" title="12 月 18 日 周五
+示例课程十二、示例课程二 A、项目周会、示例课程三实验、1:1 沟通、示例任务丙、示例任务丁、示例任务庚"><span class="ot-cal-daynum">18</span><span class="ot-cal-marks"><i class="ot-cal-mark"></i><i class="ot-cal-mark"></i><i class="ot-cal-mark"></i><i class="ot-cal-mark ot-cal-mark-more"></i></span></button><button type="button" class="ot-cal-cell ot-enter" data-outside="false" data-today="false" data-selected="false" data-marked="true" title="12 月 19 日 周六
+教研活动、客户拜访"><span class="ot-cal-daynum">19</span><span class="ot-cal-marks"><i class="ot-cal-mark"></i><i class="ot-cal-mark"></i></span></button><button type="button" class="ot-cal-cell ot-enter" data-outside="false" data-today="false" data-selected="false" data-marked="false" title="12 月 20 日 周日
+没有日程"><span class="ot-cal-daynum">20</span><span class="ot-cal-marks"></span></button></div><div class="ot-cal-lane" style="grid-template-rows:repeat(1, 20px)"><button type="button" class="ot-cal-band ot-cal-band-start ot-cal-band-end" style="grid-column:3 / span 5;grid-row:1" title="示例任务 · 12 月 16 日–12 月 20 日 · 共 5 天 · 第 3/5 天（点带子回到这段任务的第一天）"><span class="ot-cal-band-title">示例任务</span></button></div></div><div class="ot-cal-weekrow"><div class="ot-cal-days"><button type="button" class="ot-cal-cell ot-enter" data-outside="false" data-today="false" data-selected="false" data-marked="false" title="12 月 21 日 周一
+没有日程"><span class="ot-cal-daynum">21</span><span class="ot-cal-marks"></span></button><button type="button" class="ot-cal-cell ot-enter" data-outside="false" data-today="false" data-selected="false" data-marked="false" title="12 月 22 日 周二
+没有日程"><span class="ot-cal-daynum">22</span><span class="ot-cal-marks"></span></button><button type="button" class="ot-cal-cell ot-enter" data-outside="false" data-today="false" data-selected="false" data-marked="false" title="12 月 23 日 周三
+没有日程"><span class="ot-cal-daynum">23</span><span class="ot-cal-marks"></span></button><button type="button" class="ot-cal-cell ot-enter" data-outside="false" data-today="false" data-selected="false" data-marked="true" title="12 月 24 日 周四
+示例值班甲"><span class="ot-cal-daynum">24</span><span class="ot-cal-marks"><i class="ot-cal-mark"></i></span></button><button type="button" class="ot-cal-cell ot-enter" data-outside="false" data-today="false" data-selected="false" data-marked="false" title="12 月 25 日 周五
+没有日程"><span class="ot-cal-daynum">25</span><span class="ot-cal-marks"></span></button><button type="button" class="ot-cal-cell ot-enter" data-outside="false" data-today="false" data-selected="false" data-marked="false" title="12 月 26 日 周六
+没有日程"><span class="ot-cal-daynum">26</span><span class="ot-cal-marks"></span></button><button type="button" class="ot-cal-cell ot-enter" data-outside="false" data-today="false" data-selected="false" data-marked="true" title="12 月 27 日 周日
+示例考勤点名"><span class="ot-cal-daynum">27</span><span class="ot-cal-marks"><i class="ot-cal-mark"></i></span></button></div></div><div class="ot-cal-weekrow"><div class="ot-cal-days"><button type="button" class="ot-cal-cell ot-enter" data-outside="false" data-today="false" data-selected="false" data-marked="false" title="12 月 28 日 周一
+没有日程"><span class="ot-cal-daynum">28</span><span class="ot-cal-marks"></span></button><button type="button" class="ot-cal-cell ot-enter" data-outside="false" data-today="false" data-selected="false" data-marked="false" title="12 月 29 日 周二
+没有日程"><span class="ot-cal-daynum">29</span><span class="ot-cal-marks"></span></button><button type="button" class="ot-cal-cell ot-enter" data-outside="false" data-today="false" data-selected="false" data-marked="false" title="12 月 30 日 周三
+没有日程"><span class="ot-cal-daynum">30</span><span class="ot-cal-marks"></span></button><button type="button" class="ot-cal-cell ot-enter" data-outside="false" data-today="false" data-selected="false" data-marked="true" title="12 月 31 日 周四
+示例值班甲"><span class="ot-cal-daynum">31</span><span class="ot-cal-marks"><i class="ot-cal-mark"></i></span></button><button type="button" class="ot-cal-cell ot-enter" data-outside="true" data-today="false" data-selected="false" data-marked="false" title="1 月 1 日 周五
+没有日程"><span class="ot-cal-daynum">1</span><span class="ot-cal-marks"></span></button><button type="button" class="ot-cal-cell ot-enter" data-outside="true" data-today="false" data-selected="false" data-marked="false" title="1 月 2 日 周六
+没有日程"><span class="ot-cal-daynum">2</span><span class="ot-cal-marks"></span></button><button type="button" class="ot-cal-cell ot-enter" data-outside="true" data-today="false" data-selected="false" data-marked="false" title="1 月 3 日 周日
+没有日程"><span class="ot-cal-daynum">3</span><span class="ot-cal-marks"></span></button></div></div></div><div class="ot-cal-items"><div class="ot-cal-items-head"><b>12 月 18 日 周五</b><span class="ot-tag">8 条</span></div><div class="ot-cal-item ot-cal-spanitem"><span class="ot-cal-item-time">跨天</span><span class="ot-cal-item-title" title="示例任务">示例任务</span><span class="ot-tag">3/5 天</span></div><div class="ot-cal-item" data-done="false"><span class="ot-cal-item-time">08:00</span><span class="ot-cal-item-title" title="示例课程十二">示例课程十二</span><span class="ot-cal-item-place">示例语音室</span></div><div class="ot-cal-item" data-done="false"><span class="ot-cal-item-time">10:00</span><span class="ot-cal-item-title" title="示例课程二 A">示例课程二 A</span><span class="ot-cal-item-place">示例教室 101</span></div><div class="ot-cal-item" data-done="false"><span class="ot-cal-item-time">19:30</span><span class="ot-cal-item-title" title="项目周会">项目周会</span><span class="ot-cal-item-place">线上腾讯会议</span></div><div class="ot-cal-item" data-done="false"><span class="ot-cal-item-time">21:00</span><span class="ot-cal-item-title" title="示例课程三实验">示例课程三实验</span><span class="ot-cal-item-place">示例实验楼 201</span></div><div class="ot-cal-item" data-done="false"><span class="ot-cal-item-time">23:00</span><span class="ot-cal-item-title" title="1:1 沟通">1:1 沟通</span><span class="ot-cal-item-place">会议室 A</span></div><div class="ot-cal-item" data-done="false"><span class="ot-cal-item-time">17:30</span><span class="ot-cal-item-title" title="示例任务丙">示例任务丙</span><span class="ot-tag ot-tag-manual">自己加的</span></div><div class="ot-cal-item" data-done="false"><span class="ot-cal-item-time">23:55</span><span class="ot-cal-item-title" title="示例任务丁">示例任务丁</span><span class="ot-tag ot-tag-manual">自己加的</span></div><div class="ot-cal-item" data-done="false"><span class="ot-cal-item-time">17:00</span><span class="ot-cal-item-title" title="示例任务庚">示例任务庚</span><span class="ot-tag ot-tag-manual">自己加的</span><span class="ot-cal-item-place">示例实验楼 201</span></div><div class="ot-cal-actions"><span class="ot-sub">点日期看那一天的完整时间轴；想加东西就点「加一条」</span><div class="ot-headspace"></div><button type="button" class="ot-btn ot-btn-ghost ot-btn-sm"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex:none"><path d="M6.5 6.5 17.5 17.5M17.5 6.5 6.5 17.5"></path></svg>收起日历</button></div></div></section></div></div><div class="ot-root ot-notices"><div class="ot-notice-stack"><div class="ot-notice-stack"><div class="ot-notice" data-level="urgent"><div class="ot-notice-title">⏰ 5 分钟后开始 · 示例课程三实验</div><div class="ot-notice-body">21:00 · 示例实验楼 201 · 计算机</div><div class="ot-notice-actions"><button type="button" class="ot-btn ot-btn-sm"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex:none"><path d="M4.5 12.5 9.5 17.5 19.5 6.5"></path></svg>已完成</button><button type="button" class="ot-btn ot-btn-sm"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex:none"><circle cx="12" cy="12" r="8.5"></circle><path d="M12 7.5V12l3.2 2"></path></svg>5 分钟后再提醒</button><button type="button" class="ot-btn ot-btn-ghost ot-btn-sm"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex:none"><path d="M6.5 6.5 17.5 17.5M17.5 6.5 6.5 17.5"></path></svg>关闭</button></div></div></div></div></div></div></div></body></html>

@@ -1,0 +1,128 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta http-equiv="Content-Type" content="text/html; charset=utf-8" />
+<title>2026-2027学年第一学期课表</title>
+<style type="text/css">
+  .kbcontent { font-size: 12px; line-height: 16px; }
+  .kbcontent1 { font-size: 12px; }
+  #kbtable td { border: 1px solid #ddd; }
+</style>
+<script type="text/javascript">
+  // 页面脚本里有大量 "<" 和 "td>" 文本，解析器不能把它们当成标签。
+  var timetable = { week: 12, rows: "<tr><td>假的</td></tr>" };
+  function doPrint() { document.write("<td>不是课程</td>"); }
+</script>
+</head>
+<body>
+<!-- 强智教务 jsxsd/xskb/xskb_list.do 的实际结构：整张课表就是一张 table，
+     一格多课、rowspan 合并、font title 藏字段，全部都在这个结构里。 -->
+<div class="wrap">
+  <div class="tit">2026-2027学年第一学期课表</div>
+  <div class="sub">
+    学生：张三 &nbsp;&nbsp; 学号：2026010101 &nbsp;&nbsp; 当前第 12 周 &nbsp;&nbsp; 共 16 周
+  </div>
+
+  <table id="kbtable" class="table table-bordered">
+    <tr>
+      <th class="kbrow">节次/时间</th>
+      <th>星期一</th>
+      <th>星期二</th>
+      <th>星期三</th>
+      <th>星期四</th>
+      <th>星期五</th>
+      <th>星期六</th>
+      <th>星期日</th>
+    </tr>
+
+    <!-- 第 1-2 节：强智 font title 结构 / 一格两课（破折号分隔）/ 无 title 的纯文本格 -->
+    <tr>
+      <td class="kbrow">第1-2节<br />08:00-09:40</td>
+      <td>
+        <div class="kbcontent">示例课程二<br /><font title="教师">张三</font><br /><font title="周次(节次)">1-16(周)[01-02节]</font><br /><font title="教室">A201</font></div>
+      </td>
+      <td>&nbsp;</td>
+      <td>
+        示例课程九<br />赵六<br />1-16周(单)<br />A3-101<br />---------------------<br />示例课程七<br />钱七<br />2-16周(双)<br />A3-102
+      </td>
+      <td>&nbsp;</td>
+      <td>
+        <div class="kbcontent">程序设计基础<br /><font title="教师">刘老师</font><br /><font title="周次(节次)">1-8(周)[01-02节]</font><br /><font title="教室">图书馆机房</font></div>
+      </td>
+      <td>体育<br />周教练<br />1-16周<br />示例区运动场</td>
+      <td>&nbsp;</td>
+    </tr>
+
+    <!-- 第 3-4 节：一个格子里两个 class="kbcontent1" 的课 -->
+    <tr>
+      <td class="kbrow">第3-4节<br />10:00-11:40</td>
+      <td>
+        <div class="kbcontent">
+          <div class="kbcontent1">示例课程八<br /><font title="教师">李四</font><br /><font title="周次(节次)">3-5,7-14(周)[03-04节]</font><br /><font title="教室">示例区综合楼D-101</font></div>
+          <div class="kbcontent1">英语听说<br /><font title="教师">李四</font><br /><font title="周次(节次)">1-2(周)[03-04节]</font><br /><font title="教室">示例区综合楼D-102</font></div>
+        </div>
+      </td>
+      <td>&nbsp;</td>
+      <td>&nbsp;</td>
+      <td>示例课程四<br />王五<br />1-8周<br />A209</td>
+      <td>&nbsp;</td>
+      <td>&nbsp;</td>
+      <td>
+        <div class="kbcontent">心理健康教育<br /><font title="教师">陈老师</font><br /><font title="周次(节次)">1-4(周)[03-04节]</font><br /><font title="教室">示例活动中心305</font></div>
+      </td>
+    </tr>
+
+    <!-- 第 5-6 节：双周 -->
+    <tr>
+      <td class="kbrow">第5-6节<br />14:00-15:40</td>
+      <td>&nbsp;</td>
+      <td>&nbsp;</td>
+      <td>&nbsp;</td>
+      <td>
+        <div class="kbcontent">示例课程三<br /><font title="教师">孙老师</font><br /><font title="周次(节次)">2-16(双周)[05-06节]</font><br /><font title="教室">A203</font></div>
+      </td>
+      <td>&nbsp;</td>
+      <td>&nbsp;</td>
+      <td>&nbsp;</td>
+    </tr>
+
+    <!-- 第 7-8 节：全空 -->
+    <tr>
+      <td class="kbrow">第7-8节<br />16:00-17:40</td>
+      <td>&nbsp;</td>
+      <td>&nbsp;</td>
+      <td>&nbsp;</td>
+      <td>&nbsp;</td>
+      <td>&nbsp;</td>
+      <td>&nbsp;</td>
+      <td>&nbsp;</td>
+    </tr>
+
+    <!-- 第 9-10 节：rowspan 跨两行（示例课程四实验 = 4 节课连上） -->
+    <tr>
+      <td class="kbrow">第9-10节<br />19:00-20:40</td>
+      <td>&nbsp;</td>
+      <td rowspan="2">示例课程四实验<br />孙八<br />1-8周<br />实验楼B-204</td>
+      <td>&nbsp;</td>
+      <td>
+        <div class="kbcontent">形势与政策<br /><font title="教师">周老师</font><br /><font title="周次(节次)">1-16(周)[09-10节]</font><br /><font title="教室">A3-101</font></div>
+      </td>
+      <td>&nbsp;</td>
+      <td>&nbsp;</td>
+      <td>&nbsp;</td>
+    </tr>
+    <tr>
+      <td class="kbrow">第11-12节<br />20:50-22:30</td>
+      <td>&nbsp;</td>
+      <td>&nbsp;</td>
+      <td>&nbsp;</td>
+      <td>&nbsp;</td>
+      <td>&nbsp;</td>
+      <td>&nbsp;</td>
+    </tr>
+  </table>
+
+  <div class="foot">备注：如有调整以教务处通知为准。</div>
+</div>
+</body>
+</html>

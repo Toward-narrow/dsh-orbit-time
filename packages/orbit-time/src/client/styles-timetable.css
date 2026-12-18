@@ -1,0 +1,125 @@
+/**
+ * The timetable's second layer: every arrangement that is not a class.
+ *
+ * Dashed and translucent on purpose: these blocks share cells with the solid
+ * course blocks, so the visual grammar has to say "this is not the timetable"
+ * before the reader has to. The colour comes from `--ot-tt-event-color`, set
+ * per origin below, so a club meeting, an AI row and a web deadline are told
+ * apart at a glance without a legend taking a row off the grid.
+ *
+ * Everything here is grid placement — no absolute positioning: an event block
+ * is a sibling grid item of the course slot whose cell it shares.
+ */
+
+.ot-tt-event {
+  --ot-tt-event-color: var(--ot-accent);
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  align-self: stretch;
+  justify-self: stretch;
+  gap: 0;
+  min-width: 0;
+  overflow: hidden;
+  margin: 2px;
+  padding: 1px 5px;
+  border: 1px dashed color-mix(in srgb, var(--ot-tt-event-color) 66%, var(--ot-border));
+  border-left-width: 3px;
+  border-radius: 7px;
+  background: color-mix(in srgb, var(--ot-tt-event-color) 13%, transparent);
+  color: var(--ot-text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: background 0.16s ease, border-color 0.16s ease;
+}
+
+.ot-tt-event:hover {
+  border-color: var(--ot-tt-event-color);
+  background: color-mix(in srgb, var(--ot-tt-event-color) 22%, transparent);
+}
+
+.ot-tt-event:focus-visible {
+  outline: 2px solid color-mix(in srgb, var(--ot-tt-event-color) 70%, transparent);
+  outline-offset: -1px;
+}
+
+/* Happening now: the one block on the board that deserves a solid edge. */
+.ot-tt-event[data-phase="current"] {
+  border-style: solid;
+  background: color-mix(in srgb, var(--ot-tt-event-color) 20%, transparent);
+}
+
+/* Already over: still legible, clearly not the thing to look at. */
+.ot-tt-event[data-phase="past"] {
+  opacity: 0.55;
+}
+
+.ot-tt-event-time {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: color-mix(in srgb, var(--ot-tt-event-color) 78%, var(--ot-text));
+  font-size: 9.5px;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.35;
+}
+
+.ot-tt-event-title {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 11px;
+  font-weight: 620;
+  line-height: 1.3;
+}
+
+.ot-tt-event-place {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--ot-text-dim);
+  font-size: 9px;
+  line-height: 1.25;
+  opacity: 0.72;
+}
+
+/**
+ * The rail: an event that shares its cell with a class.
+ *
+ * It takes the right half of the cell and lets the class keep the left half —
+ * no absolute positioning, and neither block can hide the other. The place line
+ * is dropped because half a column has no room for three lines.
+ */
+.ot-tt-event-rail {
+  justify-self: end;
+  width: calc(50% - 4px);
+  margin-right: 2px;
+  padding: 1px 4px;
+}
+
+.ot-tt-event-rail .ot-tt-event-place {
+  display: none;
+}
+
+/* Origin colour: the source says where the arrangement came from, and the
+   colour says it again without taking a line of text inside a 54px row. */
+.ot-tt-event[data-origin="manual"] {
+  --ot-tt-event-color: #5b8def;
+}
+
+.ot-tt-event[data-origin="ai"] {
+  --ot-tt-event-color: #a970ff;
+}
+
+.ot-tt-event[data-origin="import"] {
+  --ot-tt-event-color: #38d6c4;
+}
+
+.ot-tt-event[data-origin="web"] {
+  --ot-tt-event-color: #f0a83c;
+}

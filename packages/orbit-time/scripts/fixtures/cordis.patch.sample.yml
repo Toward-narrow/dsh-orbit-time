@@ -1,0 +1,32 @@
+# Synthetic profile patch used by the parser tests. Nothing in this file comes
+# from a real installation, account, school or timetable.
+- insert:
+    - id: orbit-time
+      name: dsh-orbit-time
+      config:
+        profile:
+          name: 张三
+          aliases: []
+        workbook:
+          watch: true
+          importHorizonDays: 60
+          weekOneMonday: '2026-08-31'
+          sources:
+            - path: 'C:\Users\Example\Desktop\示例值班排班表.xlsx'
+              subject: 示例值班
+              timeRules:
+                - match: [示例值班]
+                  start: '19:30'
+                  end: '20:50'
+          timeRules:
+            - match: [示例早班, 打卡]
+              start: '07:00'
+              end: '07:30'
+            - match: [示例晚班, 晚自习]
+              start: '19:30'
+              end: '20:50'
+        reminders:
+          offsetsMinutes: [30, 10, 5, 0]
+          quietHours:
+            from: '22:30'
+            to: '06:30'

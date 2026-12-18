@@ -1,0 +1,122 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8" />
+<title>课程表</title>
+<script type="text/javascript">
+  // 正方 kbtable：每行是一节课，上午/下午用一条跨列的 td 分组。
+  var kb = { table: "kbtable", rows: 12 };
+</script>
+</head>
+<body>
+<div class="subtitle">2026-2027学年第一学期</div>
+<table id="kbtable" class="kbtable" cellspacing="0" cellpadding="0">
+  <tr>
+    <th class="kb-th">时间</th>
+    <th class="kb-th">星期一</th>
+    <th class="kb-th">星期二</th>
+    <th class="kb-th">星期三</th>
+    <th class="kb-th">星期四</th>
+    <th class="kb-th">星期五</th>
+    <th class="kb-th">星期六</th>
+    <th class="kb-th">星期日</th>
+  </tr>
+
+  <tr><td colspan="8" class="kb-zt">上午</td></tr>
+
+  <tr>
+    <td class="kb-td">第1节<br />08:00-08:45</td>
+    <td class="kb-td">
+      <div class="kbcontent">大学语文<br /><font title="教师">钱老师</font><br /><font title="周次(节次)">1-16(周)</font><br /><font title="教室">A101</font></div>
+    </td>
+    <td class="kb-td">&nbsp;</td>
+    <td class="kb-td">&nbsp;</td>
+    <td class="kb-td">&nbsp;</td>
+    <td class="kb-td">&nbsp;</td>
+    <td class="kb-td">&nbsp;</td>
+    <td class="kb-td">&nbsp;</td>
+  </tr>
+
+  <tr>
+    <td class="kb-td">第2节<br />08:50-09:35</td>
+    <td class="kb-td">&nbsp;</td>
+    <td class="kb-td">&nbsp;</td>
+    <td class="kb-td">&nbsp;</td>
+    <td class="kb-td">&nbsp;</td>
+    <td class="kb-td">&nbsp;</td>
+    <td class="kb-td">&nbsp;</td>
+    <td class="kb-td">&nbsp;</td>
+  </tr>
+
+  <!-- 示例课程二跨第 3、4 节：rowspan=2，格子里没有写节次，节次来自左侧行首 -->
+  <tr>
+    <td class="kb-td">第3节<br />10:00-10:45</td>
+    <td class="kb-td">&nbsp;</td>
+    <td class="kb-td">&nbsp;</td>
+    <td class="kb-td" rowspan="2">
+      <div class="kbcontent">示例课程二<br /><font title="教师">张三</font><br /><font title="周次(节次)">1-16(周)</font><br /><font title="教室">A201</font></div>
+    </td>
+    <td class="kb-td">&nbsp;</td>
+    <td class="kb-td">&nbsp;</td>
+    <td class="kb-td">&nbsp;</td>
+    <td class="kb-td">&nbsp;</td>
+  </tr>
+
+  <tr>
+    <td class="kb-td">第4节<br />10:50-11:35</td>
+    <td class="kb-td">&nbsp;</td>
+    <td class="kb-td">&nbsp;</td>
+    <td class="kb-td">&nbsp;</td>
+    <td class="kb-td">&nbsp;</td>
+    <td class="kb-td">&nbsp;</td>
+    <td class="kb-td">&nbsp;</td>
+  </tr>
+
+  <tr>
+    <td class="kb-td">第5节<br />14:00-14:45</td>
+    <td class="kb-td">&nbsp;</td>
+    <td class="kb-td">&nbsp;</td>
+    <td class="kb-td">&nbsp;</td>
+    <td class="kb-td">&nbsp;</td>
+    <td class="kb-td">示例课程四<br />王五<br />1-8周<br />A209</td>
+    <td class="kb-td">&nbsp;</td>
+    <td class="kb-td">&nbsp;</td>
+  </tr>
+
+  <tr>
+    <td class="kb-td">第6节<br />14:50-15:35</td>
+    <td class="kb-td">&nbsp;</td>
+    <td class="kb-td">&nbsp;</td>
+    <td class="kb-td">&nbsp;</td>
+    <td class="kb-td">&nbsp;</td>
+    <td class="kb-td">&nbsp;</td>
+    <td class="kb-td">&nbsp;</td>
+    <td class="kb-td">&nbsp;</td>
+  </tr>
+
+  <tr><td colspan="8" class="kb-zt">下午</td></tr>
+
+  <!-- 体育跨第 7、8 节 -->
+  <tr>
+    <td class="kb-td">第7节<br />16:00-16:45</td>
+    <td class="kb-td" rowspan="2">体育<br />周教练<br />1-16周<br />示例区运动场</td>
+    <td class="kb-td">&nbsp;</td>
+    <td class="kb-td">&nbsp;</td>
+    <td class="kb-td">&nbsp;</td>
+    <td class="kb-td">&nbsp;</td>
+    <td class="kb-td">&nbsp;</td>
+    <td class="kb-td">&nbsp;</td>
+  </tr>
+
+  <tr>
+    <td class="kb-td">第8节<br />16:50-17:35</td>
+    <td class="kb-td">&nbsp;</td>
+    <td class="kb-td">&nbsp;</td>
+    <td class="kb-td">&nbsp;</td>
+    <td class="kb-td">&nbsp;</td>
+    <td class="kb-td">&nbsp;</td>
+    <td class="kb-td">&nbsp;</td>
+  </tr>
+</table>
+</body>
+</html>
