@@ -189,6 +189,10 @@ let localRouteCount = 0
 await check('module exports the plugin contract', () => {
   if (typeof hostModule.apply !== 'function') throw new Error('apply is not exported')
   if (!Array.isArray(hostModule.inject)) throw new Error('inject is not exported')
+  // DSH 0.4 renamed the timer service key to std:timer. The old key leaves the
+  // host half pending forever and every route answers 404.
+  if (!hostModule.inject.includes('std:timer')) throw new Error('inject must include std:timer')
+  if (hostModule.inject.includes('timer')) throw new Error('inject still uses the removed timer service key')
   return `name=${hostModule.name} inject=${hostModule.inject.join(', ')}`
 })
 
@@ -325,6 +329,7 @@ await check('GET cannot enter a model-calling or browser-capture route', async (
     '/timetable/quick',
     '/netddl/ai',
     '/netddl/repair',
+    '/netddl/replay',
   ]
   for (const path of paths) {
     const response = await fetchWithRetry(path)
@@ -2411,8 +2416,8 @@ function parsedWorkbook(file, titles) {
   const rows = titles.map((title, index) => ({
     _row: index + 2,
     date: day,
-    start: '07:00',
-    end: '07:30',
+    start: '08:00',
+    end: '08:30',
     title,
     person: '张三',
     teacher: '',
@@ -2452,8 +2457,8 @@ async function bootRosterHost() {
   writeFileSync(rosters.a, 'placeholder-a', 'utf8')
   writeFileSync(rosters.b, 'placeholder-b', 'utf8')
   const titles = {
-    a: ['A-早打卡', 'A-值班'],
-    b: ['B-晚自习'],
+    a: ['A-晨间活动', 'A-值班'],
+    b: ['B-晚间活动'],
   }
   const routes = new Map()
   const ctx = {
@@ -2535,17 +2540,17 @@ async function bootRosterHost() {
     if (result.ok !== true) throw new Error(result.error || 'import refused')
     if (result.excel.importedCount !== 2) throw new Error(`imported ${result.excel.importedCount}, expected 2`)
     const titles = (await allTitles()).sort()
-    const wanted = ['A-早打卡', 'A-值班'].sort()
+    const wanted = ['A-晨间活动', 'A-值班'].sort()
     if (titles.join('|') !== wanted.join('|')) throw new Error(`the schedule holds ${titles.join('|')}`)
     return titles.join(' / ')
   })
 
   await check('importing a second roster keeps the first one', async () => {
-    const result = await rosterHost.post('/import', { path: rosterHost.rosters.b, subject: '示例考勤点名' })
+    const result = await rosterHost.post('/import', { path: rosterHost.rosters.b, subject: '示例签到' })
     if (result.ok !== true) throw new Error(result.error || 'import refused')
     if (result.excel.importedCount !== 3) throw new Error(`imported ${result.excel.importedCount}, expected 3 (2 + 1)`)
     const titles = (await allTitles()).sort()
-    const wanted = ['A-早打卡', 'A-值班', 'B-晚自习'].sort()
+    const wanted = ['A-晨间活动', 'A-值班', 'B-晚间活动'].sort()
     if (titles.join('|') !== wanted.join('|')) throw new Error(`the schedule holds ${titles.join('|')} instead of ${wanted.join('|')}`)
     const health = await rosterHost.get('/health')
     if (health.sources.length !== 2) throw new Error(`${health.sources.length} roster(s) configured, expected 2`)
@@ -2557,7 +2562,7 @@ async function bootRosterHost() {
     const result = await rosterHost.post('/import', { path: rosterHost.rosters.a })
     if (result.excel.importedCount !== 3) throw new Error(`imported ${result.excel.importedCount}, expected 3`)
     const titles = await allTitles()
-    if (!titles.includes('B-晚自习')) throw new Error(`the evening roster vanished: ${titles.join('|')}`)
+    if (!titles.includes('B-晚间活动')) throw new Error(`the evening roster vanished: ${titles.join('|')}`)
     return `${titles.length} events across both rosters`
   })
 
@@ -2584,7 +2589,7 @@ async function bootRosterHost() {
     if (result.ok !== true) throw new Error(result.error || 'import refused')
     if (result.excel.carriedCount !== 2) throw new Error(`carriedCount=${result.excel.carriedCount}, expected 2`)
     const titles = await allTitles()
-    for (const wanted of ['A-早打卡', 'A-值班', 'B-晚自习']) {
+    for (const wanted of ['A-晨间活动', 'A-值班', 'B-晚间活动']) {
       if (!titles.includes(wanted)) throw new Error(`${wanted} was lost when another roster failed: ${titles.join('|')}`)
     }
     if (result.excel.failures.length !== 1) throw new Error('the unreadable roster was not reported as a failure')

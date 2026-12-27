@@ -75,8 +75,8 @@ const workDir = mkdtempSync(join(tmpdir(), 'orbit-time-labels-'))
 const scratch = mkdtempSync(join(tmpdir(), 'orbit-time-labels-state-'))
 process.env.DSH_HOME = scratch
 
-const MORNING = join(workDir, '早打卡排班表.xlsx')
-const EVENING = join(workDir, '晚自习排班表.xlsx')
+const MORNING = join(workDir, '晨间活动排班表.xlsx')
+const EVENING = join(workDir, '晚间活动排班表.xlsx')
 
 /**
  * The Monday of the current week, used as the roster's week-1 anchor.
@@ -157,15 +157,15 @@ hostModule.apply(
       watch: false,
       subject: '',
       note: '',
-      timeRules: [{ match: ['晚自习'], start: '19:30', end: '20:50' }],
+      timeRules: [{ match: ['晚间活动'], start: '19:00', end: '20:20' }],
       weekOneMonday: WEEK_ONE_MONDAY,
       sources: [
-        { path: MORNING, subject: '示例值班甲（配置里的名字）', timeRules: [{ match: ['早打卡'], start: '07:00', end: '07:30' }] },
+        { path: MORNING, subject: '示例值班甲（配置里的名字）', timeRules: [{ match: ['晨间活动'], start: '08:00', end: '08:30' }] },
         {
           path: EVENING,
-          subject: '示例考勤点名（配置里的名字）',
-          note: '按点名册点名，核实后同步到在线文档。',
-          timeRules: [{ match: ['晚自习'], start: '19:30', end: '20:50' }],
+          subject: '示例签到（配置里的名字）',
+          note: '按签到表签到，核实后同步到在线文档。',
+          timeRules: [{ match: ['晚间活动'], start: '19:00', end: '20:20' }],
         },
       ],
     },
@@ -211,12 +211,12 @@ const plain = await call('/import', {})
 await check('every configured roster keeps its own label', () => {
   const titles = uniqueTitles(plain)
   if (!titles.includes('示例值班甲（配置里的名字）')) throw new Error(`morning label lost: ${titles.join(' / ')}`)
-  if (!titles.includes('示例考勤点名（配置里的名字）')) throw new Error(`evening label lost: ${titles.join(' / ')}`)
+  if (!titles.includes('示例签到（配置里的名字）')) throw new Error(`evening label lost: ${titles.join(' / ')}`)
   return titles.join(' / ')
 })
 
 await check('the roster listed twice is imported once', () => {
-  const evening = titlesOf(plain).filter((title) => title.startsWith('示例考勤'))
+  const evening = titlesOf(plain).filter((title) => title.startsWith('示例签到'))
   const sheetNamed = titlesOf(plain).filter((title) => title === 'Sheet1')
   if (sheetNamed.length > 0) throw new Error(`the bare primary path won and titled entries ${sheetNamed[0]}`)
   if (evening.length === 0) throw new Error('no evening entries at all')
@@ -224,9 +224,9 @@ await check('the roster listed twice is imported once', () => {
 })
 
 await check('a configured note reaches the entries', () => {
-  const event = [...(plain.snapshot?.upcoming ?? [])].find((item) => item.title.startsWith('示例考勤'))
+  const event = [...(plain.snapshot?.upcoming ?? [])].find((item) => item.title.startsWith('示例签到'))
   if (!event) throw new Error('no evening event to inspect')
-  if (event.notes !== '按点名册点名，核实后同步到在线文档。') throw new Error(`notes were ${JSON.stringify(event.notes)}`)
+  if (event.notes !== '按签到表签到，核实后同步到在线文档。') throw new Error(`notes were ${JSON.stringify(event.notes)}`)
   return event.notes
 })
 
@@ -241,9 +241,9 @@ const pasted = await call('/import', {
 })
 await check('the panel’s own guess does not overwrite the configured label', () => {
   const titles = uniqueTitles(pasted)
-  const evening = titles.filter((title) => title.startsWith('示例考勤'))
+  const evening = titles.filter((title) => title.startsWith('示例签到'))
   if (evening.length === 0) throw new Error(`evening label lost: ${titles.join(' / ')}`)
-  if (evening.length !== 1 || evening[0] !== '示例考勤点名（配置里的名字）') {
+  if (evening.length !== 1 || evening[0] !== '示例签到（配置里的名字）') {
     throw new Error(`evening entries were labelled ${evening.join(' / ')}`)
   }
   // Confirming one roster is an edit to the configured set, not a reset of it.
@@ -257,7 +257,7 @@ await check('the panel’s own guess does not overwrite the configured label', (
 
 const bytes = readFileSync(EVENING)
 const uploaded = await call('/analyze', {
-  file: { name: '晚自习排班表.xlsx', base64: bytes.toString('base64') },
+  file: { name: '晚间活动排班表.xlsx', base64: bytes.toString('base64') },
   useModel: false,
 })
 const afterUpload = JSON.parse(await (await fetch(`${base}/snapshot`)).text())
@@ -275,8 +275,8 @@ const dropped = await call('/import', {
 })
 await check('an uploaded copy still imports under the roster’s own label', () => {
   const titles = uniqueTitles(dropped)
-  const evening = titles.filter((title) => title.startsWith('示例考勤'))
-  if (evening.length !== 1 || evening[0] !== '示例考勤点名（配置里的名字）') {
+  const evening = titles.filter((title) => title.startsWith('示例签到'))
+  if (evening.length !== 1 || evening[0] !== '示例签到（配置里的名字）') {
     throw new Error(`expected one configured evening label, saw ${evening.join(' / ') || '(none)'}`)
   }
   return evening[0]
@@ -287,7 +287,7 @@ await check('the uploaded copy did not add a second source', () => {
   // Two rosters are configured, so the union reads two; the copy takes its own
   // roster's place for this run instead of joining as a third source.
   if (sources.length !== 2) throw new Error(`imported ${sources.length} sources: ${sources.map((s) => s.file).join(', ')}`)
-  const evening = sources.filter((source) => /晚自习/.test(source.file))
+  const evening = sources.filter((source) => /晚间活动/.test(source.file))
   if (evening.length !== 1) throw new Error(`${evening.length} evening sources: ${evening.map((source) => source.file).join(', ')}`)
   return sources.map((source) => `${source.file.split('\\').pop()} (${source.matchedHere})`).join(', ')
 })

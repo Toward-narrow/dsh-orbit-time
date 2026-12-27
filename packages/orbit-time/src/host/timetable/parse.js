@@ -492,22 +492,23 @@ function sectionsFromRowLabel(text, periods) {
 
 /** The built-in bell schedule (内置口径：12 节，上午 4 / 下午 4 / 晚上 4). */
 function defaultPeriodValues() {
-  // 示例大学 2026 口径：上午 4 节、下午 4 节、晚上 4 节，课间 5 分钟。
-  // The page itself carries no clock times (only 第一二节…), so the school's bell
-  // table is the honest fallback, and the confirmation card lets it be corrected.
+  // 合成演示口径：上午 4 节、下午 4 节、晚上 4 节，每节 45 分钟，课间 10 分钟。
+  // These are demo defaults, not any real school's bell schedule. A page that
+  // carries no clock times can use them as a starting point, and the
+  // confirmation card lets every period be corrected before import.
   const bells = [
-    ['08:10', '08:55'],
-    ['09:00', '09:45'],
-    ['10:15', '11:00'],
-    ['11:05', '11:50'],
-    ['14:30', '15:15'],
-    ['15:20', '16:05'],
-    ['16:25', '17:10'],
-    ['17:15', '18:00'],
-    ['19:10', '19:55'],
-    ['20:00', '20:45'],
+    ['08:00', '08:45'],
+    ['08:55', '09:40'],
+    ['10:00', '10:45'],
+    ['10:55', '11:40'],
+    ['14:00', '14:45'],
+    ['14:55', '15:40'],
+    ['16:00', '16:45'],
+    ['16:55', '17:40'],
+    ['19:00', '19:45'],
+    ['19:55', '20:40'],
     ['20:50', '21:35'],
-    ['21:40', '22:25'],
+    ['21:45', '22:30'],
   ]
   return bells.map(([start, end], index) => ({ index: index + 1, label: `第${index + 1}节`, start, end }))
 }
@@ -515,7 +516,7 @@ function defaultPeriodValues() {
 /**
  * Validate a period table and fill the gaps.
  *
- * A caller may hand over only the rows it knows ("第1节 08:10"); the grid view
+ * A caller may hand over only the rows it knows ("第1节 08:00"); the grid view
  * needs one row per section, so the gaps are filled with 45-minute periods that
  * start five minutes after the previous bell. Everything the caller did supply
  * is kept verbatim.

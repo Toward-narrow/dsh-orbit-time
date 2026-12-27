@@ -3291,7 +3291,7 @@
    all competed for 248 px, and with the text able to shrink to nothing the two
    buttons ended up *left of the grip* with the clock running under them â€” which
    is exactly what "æŒ‰é’®å’Œæ•°å­—æœ‰é‡å " looks like on screen. Declaring the columns
-   makes the geometry a fact instead of an outcome: 30 px of grip, 30 px of ring,
+   makes the geometry a fact instead of an outcome: 30 px of grip, 44 px of ring,
    the buttons at their natural width, and the text taking whatever is left.
    `scripts/../.tools/browser-click.mjs` measures every lane and fails if two of
    them overlap, so this cannot quietly come back. */
@@ -3303,7 +3303,7 @@
   bottom: 18px;
   z-index: 30;
   display: grid;
-  grid-template-columns: 30px 30px minmax(0, 1fr) auto;
+  grid-template-columns: 30px 44px minmax(0, 1fr) auto;
   /* The first row is the familiar ring + clock + actions. The agenda rail is a
      second row spanning every column: it gets the whole inner width, so a title
      like 示例课程甲 is not squeezed into the narrow column beside the ring.
@@ -3313,29 +3313,34 @@
     "grip ring body actions"
     "rail rail rail rail";
   align-items: center;
-  column-gap: 8px;
+  column-gap: 10px;
   /* The resting capsule grows with its agenda rows. Height is deliberately not
      fixed: the rail is the feature. `min-height` keeps the one-line/idle shape
      the familiar 60 px pill, and panel.js clears the CSS `bottom` as soon as a
      remembered inline `top` exists, so auto height cannot stretch between them. */
   min-height: 60px;
-  /* Slimmer vertically by tightening the header and rail, not by dropping rows:
-     the 30 px ring sits in a 38 px grip/header row (down from 42), the outer
-     padding is 8 px (down from 9), and each rail row (styles-relay.css) is
-     18.3 px instead of 19.6 px. A two-row capsule goes from 107 px to 96.6 px —
-     a touch below the original after the earlier 77 px / 84.6 px passes felt
-     too tight; all labels, titles, times and captions stay. */
-  padding: 8px 8px 8px 6px;
+  /* Wide orbit: no row grows vertically. With no rail the 44 px ring and 7 px
+     vertical padding add up to the same 60 px minimum as before; once an agenda
+     rail is present the padding tightens to 5 px, so the 44 px ring takes the
+     space the 38 px header plus 8 px padding used to own. Two rows stay 96.6 px. */
+  padding: 7px 8px 7px 6px;
   border: 1px solid var(--ot-border-strong);
-  border-radius: 22px;
+  border-radius: 24px;
   background: var(--ot-overlay);
-  box-shadow: 0 14px 34px rgba(0, 0, 0, 0.4);
+  box-shadow:
+    0 16px 38px rgba(0, 0, 0, 0.36),
+    0 1px 0 color-mix(in srgb, var(--ot-text) 8%, transparent) inset;
   backdrop-filter: blur(16px);
   /* Opt back in: an overlay entry is click-through until it does. */
   pointer-events: auto;
   cursor: default;
   overflow: hidden;
   animation: ot-pop 0.3s cubic-bezier(0.2, 0.9, 0.25, 1);
+}
+
+.ot-float-mini.has-agenda {
+  padding-top: 5px;
+  padding-bottom: 5px;
 }
 
 /* The card's own header text is not a hit target for selection, so a drag that
@@ -3352,7 +3357,7 @@
   align-items: center;
   justify-content: center;
   width: 30px;
-  height: 38px;
+  height: 44px;
   margin-left: -4px;
   padding: 0;
   border: 0;
@@ -3360,6 +3365,11 @@
   background: transparent;
   color: var(--ot-text-dim);
   line-height: 0;
+}
+
+.ot-float-mini > .ot-grip svg {
+  width: 14px;
+  height: 14px;
 }
 
 .ot-float-mini .ot-grip:hover {
@@ -3391,15 +3401,24 @@
 }
 
 .ot-float-mini-actions .ot-btn {
-  height: 22px;
-  min-width: 24px;
-  padding: 0 4px;
+  height: 30px;
+  min-width: 32px;
+  padding: 0 5px;
+}
+
+.ot-float-mini-actions .ot-btn svg {
+  width: 15px;
+  height: 15px;
 }
 
 .ot-float-mini-ring {
-  width: 30px;
-  height: 30px;
+  width: 44px;
+  height: 44px;
   flex: none;
+  border-radius: 50%;
+  /* A quiet halo under the larger ring: enough to lift it off the card, not a
+     second border. Decorative only — it contributes no layout box. */
+  filter: drop-shadow(0 0 10px color-mix(in srgb, var(--ot-float-accent) 24%, transparent));
 }
 
 /* Number and its caption on one line: `3时52分 后结束` reads as a sentence, and
@@ -3407,7 +3426,7 @@
 .ot-float-mini-headline {
   display: flex;
   align-items: baseline;
-  gap: 4px;
+  gap: 5px;
   min-width: 0;
   line-height: 1.1;
   /* The caption used to paint past this row and under the expand button. The row
@@ -3417,18 +3436,18 @@
 
 .ot-float-mini-time {
   flex: 0 0 auto;
-  font-size: 18px;
+  font-size: 24px;
   font-weight: 700;
   font-variant-numeric: tabular-nums;
-  line-height: 1.1;
+  line-height: 1.05;
   white-space: nowrap;
 }
 
-/* A long countdown (`23时24分`, `1天22时`) at 18 px plus its caption fits the
-   content-fit capsule up to 288 px; only a genuinely longer string drops a size.
+/* A long countdown (`23时24分`, `1天22时`) at 24 px plus its caption fits the
+   wide capsule; only a genuinely longer string drops a size.
    The switch is decided from the string in panel.js; this is only the face. */
 .ot-float-mini-time-compact {
-  font-size: 13px;
+  font-size: 18px;
   letter-spacing: -0.02em;
 }
 
@@ -3443,11 +3462,11 @@
  * budgets for ~88 px: 13 px number + 4 px gap + 9.5 px caption.
  */
 .ot-float-mini-headline-compact {
-  gap: 4px;
+  gap: 5px;
 }
 
 .ot-float-mini-headline-compact .ot-float-mini-caption {
-  font-size: 9.5px;
+  font-size: 11px;
 }
 
 .ot-float-mini-caption {
@@ -3457,14 +3476,15 @@
   text-overflow: ellipsis;
   /* The annotation accent, not the theme ink — see `--ot-float-accent`. */
   color: var(--ot-float-accent);
-  font-size: 10px;
+  font-size: 12px;
   letter-spacing: 0.02em;
   white-space: nowrap;
 }
 
 .ot-float-mini-meta {
   color: var(--ot-text-dim);
-  font-size: 10.5px;
+  font-size: 11px;
+  line-height: 1.25;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -3475,7 +3495,7 @@
   flex: 1;
   display: flex;
   flex-direction: column;
-  gap: 3px;
+  gap: 2px;
   /* Hard stop for anything the row still cannot fit: text may be ellipsised, but
      it may never be painted over the controls. */
   overflow: hidden;
@@ -4785,7 +4805,7 @@
  *
  *  The host publishes one optional `relay`: the rows that come after the run of
  *  classes (or the next commitment) the card is about. Three surfaces draw it —
- *  the content-fit 260–288 px capsule, the expanded in-page card's list, and the
+ *  the content-fit 384–448 px capsule, the expanded in-page card's list, and the
  *  timeline's next-up card — and this is the only sheet that knows about them, so the three cannot
  *  drift into three readings of one fact.
  *
@@ -4806,7 +4826,7 @@
    does not reach (it matches descendants). Without it the inline width was a
    *content* width: a card declared 348 measured 368 on screen (and the 300 px
    row-less pill measured 320), while relay cards — which had this rule — really
-   were 348. The resting capsule is now content-fit inside 260–288 px, so its
+   were 348. The resting capsule is now content-fit inside 384–448 px, so its
    width has to mean the visible box, and the expanded card still has the same
    declared-vs-rendered gap (320 inline used to measure 346) and the drag clamp
    uses the declared number. With `border-box`, what panel.js declares is what the
@@ -4817,11 +4837,11 @@
 }
 
 .ot-float-mini.has-relay .ot-float-mini-body {
-  gap: 4px;
+  gap: 3px;
 }
 
 .ot-float-mini.has-relay .ot-float-mini-headline {
-  gap: 4px;
+  gap: 5px;
   line-height: 1.1;
 }
 
@@ -4829,17 +4849,17 @@
   line-height: 1.3;
 }
 
-/* A relay card with a genuinely compact-bound face (a value above the 4.8 em
+/* A relay card with a genuinely compact-bound face (a value above the 6.0 em
    budget) keeps the full number when relay is present; normal long values like
    `22时28分` never take the compact face in the first place now that the capsule
-   can grow to 288 px. */
+   is 384–448 px wide. */
 .ot-float-mini.has-relay .ot-float-mini-time-compact {
   font-size: 18px;
   letter-spacing: -0.02em;
 }
 
 .ot-float-mini.has-relay .ot-float-mini-caption {
-  font-size: 10px;
+  font-size: 12px;
 }
 
 .ot-float-mini.has-relay .ot-float-mini-relay {
@@ -4908,26 +4928,71 @@
   user-select: none;
 }
 
-/* The resting capsule is the compact edition: its rail uses 18.3 px rows and
-   1 px between them, so two rows cost 37.6 px rather than 40.2. That is a hair
-   roomier than the first dense pass (16.2 px rows, half a pixel apart) while
-   staying below the original 19.6 px rhythm. Everything is scoped to
-   `.ot-float-mini`; the expanded card keeps its 320 px room. Font sizes, tags,
-   times and hit targets are unchanged — only the air between them is. The
-   thread tracks the new row centres. */
+/* The resting capsule's rail keeps its compact 18.3 px rows and 1 px gaps
+   through the wide-orbit pass: the wider card buys larger markers, labels,
+   titles and times without adding height. Everything is scoped to
+   `.ot-float-mini`; the expanded card keeps its 320 px room. The thread tracks
+   the row centres. */
 .ot-float-mini .ot-float-agenda {
   gap: 1px;
   margin-top: 0;
 }
 
 .ot-float-mini .ot-float-agenda::before {
+  left: 6.5px;
   top: 9px;
   bottom: 9px;
 }
 
 .ot-float-mini .ot-float-agenda-row {
+  /* Same 18.3 px row: 12 px type on a 14.3 px line box + 4 px padding. The
+     wider rail gets bigger markers, labels and times without adding a single
+     pixel to the capsule's height. */
+  grid-template-columns: 10px auto minmax(0, 1fr) minmax(46px, auto);
+  column-gap: 5px;
   padding: 2px 3px 2px 2px;
-  line-height: 1.3;
+  font-size: 12px;
+  line-height: 14.3px;
+}
+
+.ot-float-mini .ot-float-agenda-tag {
+  min-width: 32px;
+  padding: 0 4px;
+  border-radius: 6px;
+  font-size: 9.5px;
+  line-height: 1.42;
+  letter-spacing: 0.02em;
+}
+
+.ot-float-mini .ot-float-agenda-dot {
+  width: 10px;
+  height: 10px;
+}
+
+.ot-float-mini .ot-float-agenda-dot::before {
+  width: 6px;
+  height: 6px;
+}
+
+.ot-float-mini .ot-float-agenda-row[data-kind="current"] .ot-float-agenda-dot::before {
+  width: 9px;
+  height: 9px;
+}
+
+.ot-float-mini .ot-float-agenda-row[data-kind="near"][data-relation="next"] .ot-float-agenda-dot::before {
+  width: 10px;
+  height: 10px;
+  border-width: 1.8px;
+}
+
+.ot-float-mini .ot-float-agenda-row[data-kind="near"]:not([data-relation="next"]) .ot-float-agenda-dot::before {
+  width: 5px;
+  height: 5px;
+}
+
+.ot-float-mini .ot-float-agenda-time {
+  font-size: 10.5px;
+  line-height: 1.2;
 }
 
 /* Live rows sit on a faint accent wash; the nearest upcoming row gets a
@@ -5730,5 +5795,5 @@
 }
 
 </style></head>
-<body><div class="preview-frame"><div class="ot-root ot-panel"><div class="ot-root ot-panel"><div class="ot-aurora"></div><header class="ot-header"><div class="ot-headrow"><h1 class="ot-title">Orbit Time</h1><span class="ot-subtitle">今天 · 8 条日程</span><div class="ot-headspace"></div><div class="ot-headmeta"><span class="ot-chip ot-chip-owner" title="Excel 里只抓取这些名字的行"><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex:none"><path d="M12 3.5 13.9 9.6 20 11.5l-6.1 1.9L12 19.5l-1.9-6.1L4 11.5l6.1-1.9z"></path></svg>张三 / 张老师</span><span class="ot-chip ot-chip-live" title="C:\Users\User\Desktop\示例学期日程表.xlsx">已同步 14 条</span><span class="ot-chip ot-chip-manual" title="这些是你自己加的，重新导入 Excel 也不会被覆盖"><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex:none"><path d="M12 6v12M6 12h12"></path></svg>自己加的 3 条</span><span class="ot-chip ot-chip-tt" title="从课表读到的课程；每一节课本身就是一条普通日程"><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex:none"><rect x="3.5" y="4.5" width="17" height="15" rx="2.5"></rect><path d="M3.5 9.5h17M9.5 9.5v10M15 9.5v10"></path></svg>课表 8 门 · 本周 7 节</span><span class="ot-chip"><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex:none"><circle cx="12" cy="12" r="8.5"></circle><path d="M12 7.5V12l3.2 2"></path></svg>21:59</span><button type="button" class="ot-btn ot-btn-sm ot-btn-icon" title="打开置顶悬浮小窗" aria-label="打开置顶悬浮小窗"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex:none"><path d="M14 4.5h5.5V10M10 19.5H4.5V14M19.5 4.5 13 11M4.5 19.5 11 13"></path></svg></button></div></div></header><nav class="ot-tabs" role="tablist"><button type="button" class="ot-tab" data-active="false">日程时间轴<span class="ot-badge">14</span></button><button type="button" class="ot-tab" data-active="false">日程时间轴 · 日历</button><button type="button" class="ot-tab" data-active="false">日程时间轴 · 加一条</button><button type="button" class="ot-tab" data-active="false">日程时间轴 · 改一条</button><button type="button" class="ot-tab" data-active="false">日程时间轴 · 放在明天</button><button type="button" class="ot-tab" data-active="false">日程时间轴 · 跨天任务</button><button type="button" class="ot-tab" data-active="false">日程时间轴 · 课表</button><button type="button" class="ot-tab" data-active="false">日程时间轴 · 导入课表</button><button type="button" class="ot-tab" data-active="false">番茄专注<span class="ot-badge">18:00</span></button><button type="button" class="ot-tab" data-active="true">AI 助手</button><button type="button" class="ot-tab" data-active="false">网络 DDL</button><button type="button" class="ot-tab" data-active="false">设置 / 导入</button></nav><div class="ot-body"><div class="ot-view ot-comp"><div class="ot-comp-head"><div class="ot-avatar" data-busy="false"></div><div><div class="ot-comp-name">Orbyt<span class="ot-model-chip ot-model-chip-live" title="demo-provider · demo-model">模型在线</span></div><div class="ot-comp-state">正在进行：示例任务丙 · 接着 示例课程三实验</div></div><div class="ot-headspace"></div><div class="ot-sub" style="text-align:right">关注 张三<div style="font-size:10.5px;opacity:0.75">demo-provider · demo-model</div></div></div><div class="ot-chips" style="margin-top:2px"><button type="button" class="ot-chipbtn"><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex:none"><path d="M12 3.5 13.9 9.6 20 11.5l-6.1 1.9L12 19.5l-1.9-6.1L4 11.5l6.1-1.9z"></path></svg> 今日简报</button><button type="button" class="ot-chipbtn"><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex:none"><path d="M6 9.5a6 6 0 0 1 12 0c0 4 1.5 5.5 1.5 5.5h-15S6 13.5 6 9.5z"></path><path d="M10 18.5a2 2 0 0 0 4 0"></path></svg> 准备下一个</button><button type="button" class="ot-chipbtn"><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex:none"><circle cx="12" cy="12" r="8.5"></circle><path d="M12 7.5V12l3.2 2"></path></svg> 找空档</button><button type="button" class="ot-chipbtn"><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex:none"><circle cx="12" cy="12" r="8"></circle><circle cx="12" cy="12" r="3.4"></circle></svg> 开个番茄</button><button type="button" class="ot-chipbtn"><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex:none"><path d="M4 16.5 9 11l3.6 3.6L20 7M20 7h-4.6M20 7v4.6"></path></svg> 复盘进度</button><button type="button" class="ot-chipbtn"><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex:none"><path d="M12 3s5 4.2 5 8.6a5 5 0 0 1-10 0C7 9.4 9 7.6 9 7.6s.6 2 1.8 2c1.4 0 1.2-4.6 1.2-6.6z"></path></svg> 状态建议</button></div><div class="ot-msgs"><div class="ot-msg ot-msg-ai"><div class="ot-msg-speak">我是 Orbyt，你的日程副驾。</div><div class="ot-msg-detail">我能把 Excel 里属于你的日程抓出来、在开始前 30/10/5 分钟提醒你，还能陪你跑番茄钟。</div><div class="ot-chips"><button type="button" class="ot-chipbtn">生成今日简报</button><button type="button" class="ot-chipbtn">分析我的空档</button><button type="button" class="ot-chipbtn">提醒是怎么设置的？</button></div></div><div class="ot-msg ot-msg-user"><div>今天最该先做什么？</div></div><div class="ot-msg ot-msg-ai"><div class="ot-msg-speak">先把「项目周会」收尾，然后去实验楼。</div><div class="ot-msg-detail">项目周会还在进行，线上会议；「示例课程三实验」21:00 在 示例实验楼 201 开始，走过去大概 6 分钟。
-再往后今天的空档不多，明天 19:30 那次考勤点名更值得提前看一眼。</div><div class="ot-chips"><button type="button" class="ot-chipbtn">准备下一个日程</button><button type="button" class="ot-chipbtn">现在开一个番茄</button></div></div><div class="ot-msg ot-msg-ai"><div class="ot-msg-speak">模型这会儿没回上，我先按内置规则说：今天 7 条日程，已完成 2.7 小时。</div><div class="ot-msg-trace" title="rate limited">这条由内置规则回答（模型返回错误）</div><div class="ot-chips"><button type="button" class="ot-chipbtn">生成今日简报</button></div></div></div><div class="ot-composer"><input class="ot-input" type="text" placeholder="问我：今天最该先做什么？" value=""/><button type="button" class="ot-btn ot-btn-primary" disabled=""><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex:none"><path d="M12 3.5 13.9 9.6 20 11.5l-6.1 1.9L12 19.5l-1.9-6.1L4 11.5l6.1-1.9z"></path></svg>发送</button></div><div class="ot-sub" style="font-size:11px">Orbyt 用当前默认模型回答，并且只把上面这份日程数据交给它——它看不到别的东西，每次提问会消耗少量额度。</div></div></div><div class="ot-root ot-notices"><div class="ot-notice-stack"><div class="ot-notice-stack"><div class="ot-notice" data-level="urgent"><div class="ot-notice-title">⏰ 5 分钟后开始 · 示例课程三实验</div><div class="ot-notice-body">21:00 · 示例实验楼 201 · 计算机</div><div class="ot-notice-actions"><button type="button" class="ot-btn ot-btn-sm"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex:none"><path d="M4.5 12.5 9.5 17.5 19.5 6.5"></path></svg>已完成</button><button type="button" class="ot-btn ot-btn-sm"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex:none"><circle cx="12" cy="12" r="8.5"></circle><path d="M12 7.5V12l3.2 2"></path></svg>5 分钟后再提醒</button><button type="button" class="ot-btn ot-btn-ghost ot-btn-sm"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex:none"><path d="M6.5 6.5 17.5 17.5M17.5 6.5 6.5 17.5"></path></svg>关闭</button></div></div></div></div></div></div></div></body></html>
+<body><div class="preview-frame"><div class="ot-root ot-panel"><div class="ot-root ot-panel"><div class="ot-aurora"></div><header class="ot-header"><div class="ot-headrow"><h1 class="ot-title">Orbit Time</h1><span class="ot-subtitle">今天 · 8 条日程</span><div class="ot-headspace"></div><div class="ot-headmeta"><span class="ot-chip ot-chip-owner" title="Excel 里只抓取这些名字的行"><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex:none"><path d="M12 3.5 13.9 9.6 20 11.5l-6.1 1.9L12 19.5l-1.9-6.1L4 11.5l6.1-1.9z"></path></svg>张三 / 张老师</span><span class="ot-chip ot-chip-live" title="C:\Users\User\Desktop\示例学期日程表.xlsx">已同步 14 条</span><span class="ot-chip ot-chip-manual" title="这些是你自己加的，重新导入 Excel 也不会被覆盖"><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex:none"><path d="M12 6v12M6 12h12"></path></svg>自己加的 3 条</span><span class="ot-chip ot-chip-tt" title="从课表读到的课程；每一节课本身就是一条普通日程"><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex:none"><rect x="3.5" y="4.5" width="17" height="15" rx="2.5"></rect><path d="M3.5 9.5h17M9.5 9.5v10M15 9.5v10"></path></svg>课表 8 门 · 本周 7 节</span><span class="ot-chip"><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex:none"><circle cx="12" cy="12" r="8.5"></circle><path d="M12 7.5V12l3.2 2"></path></svg>23:33</span><button type="button" class="ot-btn ot-btn-sm ot-btn-icon" title="打开置顶悬浮小窗" aria-label="打开置顶悬浮小窗"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex:none"><path d="M14 4.5h5.5V10M10 19.5H4.5V14M19.5 4.5 13 11M4.5 19.5 11 13"></path></svg></button></div></div></header><nav class="ot-tabs" role="tablist"><button type="button" class="ot-tab" data-active="false">日程时间轴<span class="ot-badge">14</span></button><button type="button" class="ot-tab" data-active="false">日程时间轴 · 日历</button><button type="button" class="ot-tab" data-active="false">日程时间轴 · 加一条</button><button type="button" class="ot-tab" data-active="false">日程时间轴 · 改一条</button><button type="button" class="ot-tab" data-active="false">日程时间轴 · 放在明天</button><button type="button" class="ot-tab" data-active="false">日程时间轴 · 跨天任务</button><button type="button" class="ot-tab" data-active="false">日程时间轴 · 课表</button><button type="button" class="ot-tab" data-active="false">日程时间轴 · 导入课表</button><button type="button" class="ot-tab" data-active="false">番茄专注<span class="ot-badge">18:00</span></button><button type="button" class="ot-tab" data-active="true">AI 助手</button><button type="button" class="ot-tab" data-active="false">网络 DDL</button><button type="button" class="ot-tab" data-active="false">设置 / 导入</button></nav><div class="ot-body"><div class="ot-view ot-comp"><div class="ot-comp-head"><div class="ot-avatar" data-busy="false"></div><div><div class="ot-comp-name">Orbyt<span class="ot-model-chip ot-model-chip-live" title="demo-provider · demo-model">模型在线</span></div><div class="ot-comp-state">正在进行：示例任务丙 · 接着 示例课程三实验</div></div><div class="ot-headspace"></div><div class="ot-sub" style="text-align:right">关注 张三<div style="font-size:10.5px;opacity:0.75">demo-provider · demo-model</div></div></div><div class="ot-chips" style="margin-top:2px"><button type="button" class="ot-chipbtn"><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex:none"><path d="M12 3.5 13.9 9.6 20 11.5l-6.1 1.9L12 19.5l-1.9-6.1L4 11.5l6.1-1.9z"></path></svg> 今日简报</button><button type="button" class="ot-chipbtn"><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex:none"><path d="M6 9.5a6 6 0 0 1 12 0c0 4 1.5 5.5 1.5 5.5h-15S6 13.5 6 9.5z"></path><path d="M10 18.5a2 2 0 0 0 4 0"></path></svg> 准备下一个</button><button type="button" class="ot-chipbtn"><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex:none"><circle cx="12" cy="12" r="8.5"></circle><path d="M12 7.5V12l3.2 2"></path></svg> 找空档</button><button type="button" class="ot-chipbtn"><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex:none"><circle cx="12" cy="12" r="8"></circle><circle cx="12" cy="12" r="3.4"></circle></svg> 开个番茄</button><button type="button" class="ot-chipbtn"><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex:none"><path d="M4 16.5 9 11l3.6 3.6L20 7M20 7h-4.6M20 7v4.6"></path></svg> 复盘进度</button><button type="button" class="ot-chipbtn"><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex:none"><path d="M12 3s5 4.2 5 8.6a5 5 0 0 1-10 0C7 9.4 9 7.6 9 7.6s.6 2 1.8 2c1.4 0 1.2-4.6 1.2-6.6z"></path></svg> 状态建议</button></div><div class="ot-msgs"><div class="ot-msg ot-msg-ai"><div class="ot-msg-speak">我是 Orbyt，你的日程副驾。</div><div class="ot-msg-detail">我能把 Excel 里属于你的日程抓出来、在开始前 30/10/5 分钟提醒你，还能陪你跑番茄钟。</div><div class="ot-chips"><button type="button" class="ot-chipbtn">生成今日简报</button><button type="button" class="ot-chipbtn">分析我的空档</button><button type="button" class="ot-chipbtn">提醒是怎么设置的？</button></div></div><div class="ot-msg ot-msg-user"><div>今天最该先做什么？</div></div><div class="ot-msg ot-msg-ai"><div class="ot-msg-speak">先把「项目周会」收尾，然后去实验楼。</div><div class="ot-msg-detail">项目周会还在进行，线上会议；「示例课程三实验」21:00 在 示例实验楼 201 开始，走过去大概 6 分钟。
+再往后今天的空档不多，明天 19:00 那次签到更值得提前看一眼。</div><div class="ot-chips"><button type="button" class="ot-chipbtn">准备下一个日程</button><button type="button" class="ot-chipbtn">现在开一个番茄</button></div></div><div class="ot-msg ot-msg-ai"><div class="ot-msg-speak">模型这会儿没回上，我先按内置规则说：今天 7 条日程，已完成 2.7 小时。</div><div class="ot-msg-trace" title="rate limited">这条由内置规则回答（模型返回错误）</div><div class="ot-chips"><button type="button" class="ot-chipbtn">生成今日简报</button></div></div></div><div class="ot-composer"><input class="ot-input" type="text" placeholder="问我：今天最该先做什么？" value=""/><button type="button" class="ot-btn ot-btn-primary" disabled=""><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex:none"><path d="M12 3.5 13.9 9.6 20 11.5l-6.1 1.9L12 19.5l-1.9-6.1L4 11.5l6.1-1.9z"></path></svg>发送</button></div><div class="ot-sub" style="font-size:11px">Orbyt 用当前默认模型回答，并且只把上面这份日程数据交给它——它看不到别的东西，每次提问会消耗少量额度。</div></div></div><div class="ot-root ot-notices"><div class="ot-notice-stack"><div class="ot-notice-stack"><div class="ot-notice" data-level="urgent"><div class="ot-notice-title">⏰ 5 分钟后开始 · 示例课程三实验</div><div class="ot-notice-body">21:00 · 示例实验楼 201 · 计算机</div><div class="ot-notice-actions"><button type="button" class="ot-btn ot-btn-sm"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex:none"><path d="M4.5 12.5 9.5 17.5 19.5 6.5"></path></svg>已完成</button><button type="button" class="ot-btn ot-btn-sm"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex:none"><circle cx="12" cy="12" r="8.5"></circle><path d="M12 7.5V12l3.2 2"></path></svg>5 分钟后再提醒</button><button type="button" class="ot-btn ot-btn-ghost ot-btn-sm"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex:none"><path d="M6.5 6.5 17.5 17.5M17.5 6.5 6.5 17.5"></path></svg>关闭</button></div></div></div></div></div></div></div></body></html>

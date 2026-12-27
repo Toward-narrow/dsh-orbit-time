@@ -175,7 +175,7 @@ function makeEvent(spec) {
 }
 
 const events = [
-  makeEvent({ title: '示例课程十二', date: dayKey(0), startOffsetMinutes: atToday(8, 0), minutes: 45, teacher: '王老师', classroom: '示例语音室', row: 4 }),
+  makeEvent({ title: '示例课程十二', date: dayKey(0), startOffsetMinutes: atToday(8, 0), minutes: 45, teacher: '李老师', classroom: '示例语音室', row: 4 }),
   makeEvent({ title: '示例课程二 A', date: dayKey(0), startOffsetMinutes: atToday(10, 0), minutes: 90, course: '数学', classroom: '示例教室 101', teacher: '李老师', notes: '带上上次作业，这次讲示例知识点', row: 5 }),
   makeEvent({ title: '项目周会', date: dayKey(0), startOffsetMinutes: atToday(19, 30), minutes: 60, location: '线上腾讯会议', category: '会议', notes: '同步本周进度与风险', phase: 'current', row: 6 }),
   makeEvent({ title: '示例课程三实验', date: dayKey(0), startOffsetMinutes: atToday(21, 0), minutes: 110, course: '计算机', classroom: '示例实验楼 201', teacher: '陈老师', notes: '提前装好环境', row: 7 }),
@@ -194,10 +194,10 @@ const events = [
  * not just "today is busy".
  */
 events.push(
-  makeEvent({ title: '示例值班甲', date: dayKey(6), startOffsetMinutes: atToday(7, 0) + 6 * 1440, minutes: 30, category: '值班', notes: '查验示例部门值班，按表签到。', row: 14 }),
-  makeEvent({ title: '示例考勤点名', date: dayKey(9), startOffsetMinutes: atToday(19, 30) + 9 * 1440, minutes: 80, classroom: 'A101', category: '值班', row: 15 }),
-  makeEvent({ title: '示例值班甲', date: dayKey(13), startOffsetMinutes: atToday(7, 0) + 13 * 1440, minutes: 30, category: '值班', row: 16 }),
-  makeEvent({ title: '示例考勤点名', date: dayKey(20), startOffsetMinutes: atToday(19, 30) + 20 * 1440, minutes: 80, classroom: 'A102', category: '值班', row: 17 }),
+  makeEvent({ title: '示例值班甲', date: dayKey(6), startOffsetMinutes: atToday(8, 0) + 6 * 1440, minutes: 30, category: '值班', notes: '现场集合签到。', row: 14 }),
+  makeEvent({ title: '示例签到', date: dayKey(9), startOffsetMinutes: atToday(19, 0) + 9 * 1440, minutes: 80, classroom: 'A101', category: '值班', row: 15 }),
+  makeEvent({ title: '示例值班甲', date: dayKey(13), startOffsetMinutes: atToday(8, 0) + 13 * 1440, minutes: 30, category: '值班', row: 16 }),
+  makeEvent({ title: '示例签到', date: dayKey(20), startOffsetMinutes: atToday(19, 0) + 20 * 1440, minutes: 80, classroom: 'A102', category: '值班', row: 17 }),
 )
 
 function byTitle(title) {
@@ -266,7 +266,7 @@ const spanClock = {
 // in-flight treatment is only visible when one event really is in flight.
 const currentEvent = events[2]
 const nextEvent = byTitle('示例课程三实验')
-const dutyEvent = byTitle('示例考勤点名')
+const dutyEvent = byTitle('示例签到')
 // Only rows that actually span time contribute: an open task and a deadline have
 // no `endMs`, and adding `null - startMs` produced a negative total of absurd size
 // — the fixture bug that made the preview show "-996829.2 h".
@@ -551,7 +551,7 @@ store.set({
         speak: '先把「' + currentEvent.title + '」收尾，然后去实验楼。',
         detail:
           currentEvent.title + '还在进行，线上会议；「' + nextEvent.title + '」' + nextEvent.start + ' 在 ' + nextEvent.classroom + ' 开始，走过去大概 6 分钟。\n' +
-          '再往后今天的空档不多，明天 ' + dutyEvent.start + ' 那次考勤点名更值得提前看一眼。',
+          '再往后今天的空档不多，明天 ' + dutyEvent.start + ' 那次签到更值得提前看一眼。',
         chips: ['准备下一个日程', '现在开一个番茄'],
         mode: 'model',
         fallback: null,
@@ -602,8 +602,8 @@ if (process.env.OT_PREVIEW_READ === '1') {
         model: { provider: 'demo-provider', model: 'demo-model' },
         events: [],
         excluded: [{ title: '李四交材料', reason: '是 李四 的事，不是你的' }],
-        summary: '一份 11 月的值班通知：早打卡两次、晚自习考勤一次。',
-        hints: ['早打卡在示例门口查验，提前 5 分钟到岗。'],
+        summary: '一份 11 月的值班通知：晨间活动两次、晚间活动一次。',
+        hints: ['晨间活动在示例楼大厅集合，提前 5 分钟到岗。'],
         confidence: 0.72,
         modelNote: 'AI 读的',
       },
@@ -620,9 +620,9 @@ if (process.env.OT_PREVIEW_READ === '1') {
         ownerNames: snapshot.ownerNames,
       },
       draft: [
-        { key: 'x0', date: dayKey(7), start: '07:00', end: '07:30', title: '示例值班甲', location: '示例门口', notes: '查验早打卡，按表签到', confidence: 0.86, include: true },
-        { key: 'x1', date: dayKey(7), start: '19:30', end: '20:50', title: '示例考勤点名', location: '3 班 A101', notes: '先找班委取考勤记录', confidence: 0.74, include: true },
-        { key: 'x2', date: dayKey(21), start: '07:00', end: '07:30', title: '示例值班甲', location: '示例门口', notes: '', confidence: 0.6, include: true },
+        { key: 'x0', date: dayKey(7), start: '08:00', end: '08:30', title: '示例值班甲', location: '示例楼大厅', notes: '现场集合签到', confidence: 0.86, include: true },
+        { key: 'x1', date: dayKey(7), start: '19:00', end: '20:20', title: '示例签到', location: '示例教室 A101', notes: '先找负责人取签到表', confidence: 0.74, include: true },
+        { key: 'x2', date: dayKey(21), start: '08:00', end: '08:30', title: '示例值班甲', location: '示例楼大厅', notes: '', confidence: 0.6, include: true },
         { key: 'x3', date: dayKey(14), start: '10:00', end: '11:00', title: '替班（不是我的）', location: '', notes: '', confidence: 0.3, include: false },
       ],
       error: null,

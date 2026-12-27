@@ -200,8 +200,8 @@ function scriptedPython() {
       const rows = [{
         _row: 2,
         date: day,
-        start: '07:00',
-        end: '07:30',
+        start: '08:00',
+        end: '08:30',
         title: '值班',
         person: '张三',
         teacher: '',

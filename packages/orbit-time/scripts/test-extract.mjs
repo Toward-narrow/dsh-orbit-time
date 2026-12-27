@@ -197,8 +197,8 @@ const modelAnswer = {
   events: [
     {
       date: dayKey(tomorrow),
-      start: '7:0',
-      end: '7:30',
+      start: '8:0',
+      end: '8:30',
       title: '示例值班甲',
       location: '示例门口',
       person: '张三',
@@ -207,19 +207,19 @@ const modelAnswer = {
     },
     {
       date: dayKey(tomorrow),
-      start: '19:30',
-      end: '20:50',
-      title: '示例考勤点名',
+      start: '19:00',
+      end: '20:20',
+      title: '示例签到',
       person: '李四',
       confidence: 0.9,
     },
     { date: '不是日期', start: '10:00', title: '没有日期的条目', confidence: 0.4 },
   ],
   summary: '一份值班通知，写着两次值班。',
-  hints: ['早打卡在门口签到'],
+  hints: ['晨间活动在门口签到'],
 }
 
-const notice = '11月4日 07:00-07:30 示例值班甲。11月9日 19:30-20:50 示例考勤点名。'
+const notice = '11月4日 08:00-08:30 示例值班甲。11月9日 19:00-20:20 示例签到。'
 
 model.answer = JSON.stringify(modelAnswer)
 const modelRead = await post('/extract', { text: notice })
@@ -229,7 +229,7 @@ await check('a model answer becomes validated events', () => {
   const events = modelRead.analysis.events
   if (events.length !== 1) throw new Error(`kept ${events.length} events: ${JSON.stringify(events)}`)
   const event = events[0]
-  if (event.start !== '07:00' || event.end !== '07:30') throw new Error(`time not normalised: ${event.start}-${event.end}`)
+  if (event.start !== '08:00' || event.end !== '08:30') throw new Error(`time not normalised: ${event.start}-${event.end}`)
   if (event.title !== '示例值班甲') throw new Error(`title=${event.title}`)
   if (modelRead.analysis.excluded.length < 2) throw new Error(`excluded=${JSON.stringify(modelRead.analysis.excluded)}`)
   if (modelRead.analysis.summary !== '一份值班通知，写着两次值班。') throw new Error('summary was not carried through')
@@ -261,7 +261,7 @@ await check('the plan counts what the import filters would keep', () => {
 model.answer = null
 await post('/settings', { settings: { assistant: { useModel: false } } })
 const localRead = await post('/extract', {
-  text: `通知：${tomorrow.getMonth() + 1}月${tomorrow.getDate()}日 07:00-07:30 示例值班甲，张三到岗。`,
+  text: `通知：${tomorrow.getMonth() + 1}月${tomorrow.getDate()}日 08:00-08:30 示例值班甲，张三到岗。`,
 })
 await check('with the model off, a plain notice is still read locally', () => {
   if (localRead.analysis.mode !== 'local') throw new Error(`mode=${localRead.analysis.mode}`)
@@ -270,7 +270,7 @@ await check('with the model off, a plain notice is still read locally', () => {
   if (events.length !== 1) throw new Error(`local scan found ${events.length}: ${JSON.stringify(events)}`)
   const event = events[0]
   if (event.date !== dayKey(tomorrow)) throw new Error(`date=${event.date}, expected ${dayKey(tomorrow)}`)
-  if (event.start !== '07:00' || event.end !== '07:30') throw new Error(`time=${event.start}-${event.end}`)
+  if (event.start !== '08:00' || event.end !== '08:30') throw new Error(`time=${event.start}-${event.end}`)
   if (!event.title.includes('示例值班')) throw new Error(`title=${event.title}`)
   if (!(localRead.analysis.modelNote ?? '').includes('本机')) throw new Error('the panel is not told who read it')
   return `${event.date} ${event.start} ${event.title}`
@@ -473,8 +473,8 @@ const commitA = await post(`/extract/commit?day=${firstDate}`, {
   file: '通知.txt',
   path: 'C:\\notes\\通知.txt',
   events: [
-    { date: firstDate, start: '07:00', end: '07:30', title: '示例值班甲', confidence: 0.8 },
-    { date: firstDate, start: '19:30', end: '20:50', title: '示例考勤点名', location: 'A101' },
+    { date: firstDate, start: '08:00', end: '08:30', title: '示例值班甲', confidence: 0.8 },
+    { date: firstDate, start: '19:00', end: '20:20', title: '示例签到', location: 'A101' },
     { date: '', start: '10:00', title: '没有日期的条目' },
   ],
 })
@@ -483,7 +483,7 @@ await check('committing adds the rows and reports what it skipped', () => {
   if (commitA.skipped.length !== 1) throw new Error(`skipped=${JSON.stringify(commitA.skipped)}`)
   if (commitA.snapshot.day.dayKey !== firstDate) throw new Error(`the snapshot opened ${commitA.snapshot.day.dayKey}`)
   const titles = commitA.snapshot.day.events.map((event) => event.title)
-  for (const title of ['示例值班甲', '示例考勤点名']) {
+  for (const title of ['示例值班甲', '示例签到']) {
     if (!titles.includes(title)) throw new Error(`${title} is not on the day: ${titles.join(',')}`)
   }
   const row = commitA.snapshot.day.events.find((event) => event.title === '示例值班甲')
@@ -493,7 +493,7 @@ await check('committing adds the rows and reports what it skipped', () => {
 
 const commitB = await post('/extract/commit', {
   file: '通知.txt',
-  events: [{ date: firstDate, start: '07:00', title: '示例值班甲' }],
+  events: [{ date: firstDate, start: '08:00', title: '示例值班甲' }],
 })
 await check('committing the same reading twice does not duplicate it', () => {
   if (commitB.added !== 0) throw new Error(`added=${commitB.added}`)

@@ -276,7 +276,7 @@ if (clock !== '') {
     state.currentTitle = ''
     state.currentMeta = ''
     state.nextTitle = '示例值班甲'
-    state.nextMeta = '07:00–07:30'
+    state.nextMeta = '08:00–08:30'
   }
   if (clock === 'next') {
     state.currentTitle = ''

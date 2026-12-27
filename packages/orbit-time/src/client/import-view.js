@@ -1447,7 +1447,7 @@ function ImportView(props) {
             className: 'ot-input ot-textarea',
             rows: 4,
             value: paste,
-            placeholder: '例如：11月4日（周三）07:00-07:30 示例值班甲，张三到岗，示例门口查验。',
+              placeholder: '例如：11月4日（周三）08:00-08:30 示例活动甲，张三到岗，示例楼大厅集合。',
             onChange: function (event) {
               setPaste(event.target.value)
             },

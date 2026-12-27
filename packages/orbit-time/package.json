@@ -1,9 +1,12 @@
 {
   "name": "dsh-orbit-time",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "private": true,
   "type": "module",
   "description": "Orbit Time — a schedule dashboard for DeepSeek Harness: Excel schedule import, university timetable import, multi-stage reminders, Pomodoro focus timer, and an AI companion.",
+  "engines": {
+    "dsh": "^0.4.0-rc.1"
+  },
   "main": "lib/index.js",
   "exports": {
     ".": {
@@ -36,7 +39,6 @@
     "test": "node scripts/smoke-client.mjs && node scripts/test-patch-parser.mjs && node scripts/test-state-location.mjs && node scripts/test-excel.mjs && node scripts/test-labels.mjs && node scripts/test-hud.mjs && node scripts/test-grid.mjs && node scripts/test-host.mjs && node scripts/test-extract.mjs && node scripts/test-netddl-host.mjs && node scripts/test-netddl.mjs && node scripts/test-timetable.mjs && node scripts/test-timetable-host.mjs",
     "test:fast": "node scripts/smoke-client.mjs && node scripts/test-patch-parser.mjs && node scripts/test-state-location.mjs && node scripts/test-excel.mjs && node scripts/test-labels.mjs && node scripts/test-hud.mjs && node scripts/test-grid.mjs && node scripts/test-host.mjs --fast && node scripts/test-extract.mjs && node scripts/test-netddl-host.mjs && node scripts/test-netddl.mjs && node scripts/test-timetable.mjs && node scripts/test-timetable-host.mjs",
     "test:client": "node scripts/smoke-client.mjs",
-    "test:analyze": "node scripts/test-analyze.mjs",
     "test:extract": "node scripts/test-extract.mjs",
     "test:netddl": "node scripts/test-netddl.mjs",
     "test:netddl-host": "node scripts/test-netddl-host.mjs",

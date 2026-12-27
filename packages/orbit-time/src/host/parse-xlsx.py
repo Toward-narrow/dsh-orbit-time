@@ -18,7 +18,7 @@ argv[2] : JSON options (optional). Recognised keys:
             note         - what the duty is, for matrix entries. Roster sheets
                            usually spell this out above the grid; when this is
                            absent the sheet's own annotation text is used
-            timeRules    - [{ match: ["晚自习"], start: "19:30", end: "20:50" }]
+            timeRules    - [{ match: ["晚间活动"], start: "19:00", end: "20:20" }]
                            first rule whose keyword appears in the sheet name, the
                            file name, or the text above the matrix supplies the time
             weekOneMonday - ISO date of Monday in "第1周", for week-block rosters
@@ -50,12 +50,12 @@ Output
   "unmapped": ["备注2"],
   "rows": [ { "_row": 3, "date": "2026-03-02", "start": "09:00", ..., "_warnings": [] } ],
   "preview": [ {...}, ... ],
-  "sheetNotes": ["考勤负责人注意事项：...", "点名时间：19:30 20:50"],
+  "sheetNotes": ["现场签到须知：...", "集合时间：19:00 20:20"],
   "warnings": ["..."]
 }
 
 `sheetNotes` is the sheet's own prose — the annotation cells a roster uses to
-say *what the duty is* ("点名时间：19：30 20：50", "①一人负责两个班的晚自习考勤").
+say *what the duty is* ("集合时间：19：00 20：20", "①请提前 10 分钟到场签到").
 It sits outside the grid, so it is collected separately from the records and
 reported to the analyzer and (for matrix rosters) as each entry's note.
 """
@@ -557,7 +557,7 @@ def sheet_score(ws):
 def resolve_time_rules(options, sheet_name, file_name, notes=None):
     """Pick the first time rule whose keyword appears in the sheet, file, or its prose.
 
-    The text above a roster is where a duty states its own clock ("点名时间：19：30"),
+    The text above a roster is where a duty states its own clock ("集合时间：19：00"),
     so it is part of the haystack: with several rosters sharing one set of rules,
     the sheet's own wording is what keeps the right window on the right file.
     """
@@ -596,7 +596,7 @@ def _minutes_of_clock(text):
 
 
 def roster_time_notes(notes):
-    """Clock readings a sheet states about itself in prose ("点名时间：19：30 20：50")."""
+    """Clock readings a sheet states about itself in prose ("集合时间：19：00 20：20")."""
     found = []
     for line in notes or []:
         if not isinstance(line, str):
@@ -616,9 +616,9 @@ def audit_roster_time(time_rule, notes):
     and the date scan are perfectly happy either way:
 
       * no rule matches at all, while the sheet states its own clock
-        ("点名时间：19：30 20：50"), so the entries end up with no time; and
+        ("集合时间：19：00 20：20"), so the entries end up with no time; and
       * a rule meant for the *other* roster wins, producing a title and a clock
-        that contradict each other — a "示例值班甲" duty scheduled at 19:30.
+        that contradict each other — a "示例值班甲" duty scheduled at 19:00.
     """
     stated = roster_time_notes(notes)
     if not stated:
@@ -666,8 +666,8 @@ def read_grid(ws, region):
 def sheet_notes(ws, layout):
     """The sheet's own annotation text: everything outside the duty grid.
 
-    A roster states what the duty *is* in prose next to the table — "点名时间：
-    19：30 20：50", "①一人负责两个班的晚自习考勤", "教室：3班：A101". Those
+    A roster states what the duty *is* in prose next to the table — "集合时间：
+    19：00 20：20", "①请提前 10 分钟到场签到", "场地：甲组 A101". Those
     cells sit beyond the grid, so they are dropped by every value-based scan yet
     they are the only place the sheet says more than a name and a date. Read them
     before the table: the rows above the header block and the columns after it.

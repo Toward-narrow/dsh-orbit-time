@@ -32,12 +32,16 @@ import { createVault } from './timetable/vault.js'
 import { createSchoolLogin } from './timetable/login.js'
 export const name = 'orbit-time'
 /**
- * `webServer` and `timer` are hard requirements. `llm`, `agentDefaultModel`, and
- * the process-spawn seam are read with `ctx.get()` instead, so the plugin still
- * mounts — with its rule-based companion — in a composition that has no model
- * wired up.
+ * `webServer` and `std:timer` are hard requirements. `llm`, `agentDefaultModel`,
+ * and the process-spawn seam are read with `ctx.get()` instead, so the plugin
+ * still mounts — with its rule-based companion — in a composition that has no
+ * model wired up.
+ *
+ * DSH 0.4 moved the timer service from `timer` to `std:timer`. Injecting the old
+ * key leaves this plugin pending forever, and every `/api/orbit-time/*` request
+ * then answers 404 ("not found") even though the client bundle still renders.
  */
-export const inject = ['webServer', 'timer']
+export const inject = ['webServer', 'std:timer']
 
 const require_ = createRequire(import.meta.url)
 const HERE = dirname(fileURLToPath(import.meta.url))
@@ -351,22 +355,22 @@ function defaultConfig() {
       importHorizonDays: 30,
       includeUndated: false,
       /**
-       * Additional workbooks. A duty roster and a study-hall roster are separate
-       * files with separate shapes, and one path cannot describe both.
+       * Additional workbooks. Separate activities can have separate roster files
+       * with different shapes, and one path cannot describe both.
        *
        *   sources:
-       *     - path: "C:\\...\\早打卡排班表.xlsx"
+       *     - path: "C:\\...\\晨间活动排班表.xlsx"
        *       subject: "示例值班甲"
-       *       note: "7:00 到岗，门口查验早打卡"
+       *       note: "8:00 到岗，现场集合签到"
        *       timeRules:
-       *         - { match: ["早打卡"], start: "07:00", end: "07:30" }
+       *         - { match: ["晨间活动"], start: "08:00", end: "08:30" }
        *
        * `timeRules` supplies the start/end for matrix rosters, which carry no
        * clock times of their own; the first rule whose keyword appears in the
        * sheet name, the file name, or the text above the grid wins.
        *
        * `note` says what the duty *is*. A roster usually states that in prose
-       * beside the grid ("点名时间：19：30 20：50", "①一人负责两个班的晚自习考勤"),
+       * beside the grid ("集合时间：19：00 20：20", "①请提前 10 分钟到场签到"),
        * and that text is read automatically when `note` is empty.
        */
       sources: [],
@@ -2484,11 +2488,11 @@ export function apply(ctx, rawConfig = {}) {
    *
    * A duty roster records *who* is on duty on a date but never *when*, so the
    * clock has to come from somewhere. Guessing from the file name beats making
-   * the user type `07:00` by hand, and every guess is shown before it applies.
+   * the user type `08:00` by hand, and every guess is shown before it applies.
    */
   const ANALYZE_TIME_RULES = [
-    { match: ['早打卡', '打卡', '早班', '早自习'], start: '07:00', end: '07:30', label: '早打卡 / 早班' },
-    { match: ['晚自习', '晚自习考勤', '自习', '晚班'], start: '19:30', end: '20:50', label: '晚自习 / 晚班' },
+    { match: ['晨间活动', '打卡', '早班', '早自习'], start: '08:00', end: '08:30', label: '晨间活动 / 早班' },
+    { match: ['晚间活动', '晚自习', '自习', '晚班'], start: '19:00', end: '20:20', label: '晚间活动 / 晚班' },
     { match: ['升旗', '晨会'], start: '07:30', end: '08:00', label: '升旗 / 晨会' },
     { match: ['值班', '值日'], start: '08:00', end: '18:00', label: '值班' },
     { match: ['考试', '监考'], start: '09:00', end: '11:00', label: '考试 / 监考' },
@@ -2582,7 +2586,7 @@ export function apply(ctx, rawConfig = {}) {
       ...(Array.isArray(parsed.sheets) ? parsed.sheets : []),
       ...(Array.isArray(parsed.headers) ? parsed.headers.map((header) => header?.text) : []),
       // The prose above the grid is where a roster names its own clock
-      // ("点名时间：19：30 20：50"), so it counts as evidence too.
+      // ("集合时间：19：00 20：20"), so it counts as evidence too.
       ...(Array.isArray(parsed.sheetNotes) ? parsed.sheetNotes : []),
       mapping.title,
       mapping.course,
@@ -2739,7 +2743,7 @@ export function apply(ctx, rawConfig = {}) {
     '  "mapping": { "person": "列名", "date": "列名", "start": "列名", "end": "列名", "duration": "", "title": "", "course": "", "classroom": "", "teacher": "", "location": "", "notes": "" },',
     '  "timeRules": [{ "match": ["关键词"], "start": "HH:MM", "end": "HH:MM" }],',
     '  "weekOneMonday": "YYYY-MM-DD 或空字符串",',
-    '  "subject": "这份表的事项名，例如 示例考勤点名",',
+    '  "subject": "这份表的事项名，例如 示例签到",',
     '  "confidence": 0 到 1 的小数,',
     '  "summary": "一两句中文，说明你怎么看这份表，给用户看",',
     '  "hints": ["给用户看的提醒，最多 3 条"]',
@@ -2749,7 +2753,7 @@ export function apply(ctx, rawConfig = {}) {
     '- mapping 的值必须是「给定的列名」之一，不能自创列名；没有把握就留空字符串。',
     '- matrix 版式的 mapping 必须全部留空：网格表没有列映射。',
     '- timeRules 只在表里没有明确时间列、需要按关键词补时间时才给；match 用表里真实出现过的词。表外文字写明的时间就是它的上下班时间。',
-    '- subject 要照着「表外文字」和文件名写清楚这件事**干什么**（值班、考勤点名、值班巡查…），不要只重复文件名。',
+    '- subject 要照着「表外文字」和文件名写清楚这件事**干什么**（值班、签到、值班巡查…），不要只重复文件名。',
     '- 不要编造文件里没有的信息。',
   ].join('\n')
 
@@ -3248,8 +3252,8 @@ export function apply(ctx, rawConfig = {}) {
   /**
    * Which of two labels to keep for the same roster.
    *
-   * The panel's proposal is derived from the file ("晚自习"), the configured one
-   * is what a person wrote down once ("示例考勤点名"). A proposal that
+   * The panel's proposal is derived from the file ("晚间活动"), the configured one
+   * is what a person wrote down once ("示例签到"). A proposal that
    * says *less* than the label already on file must not replace it.
    */
   function betterLabel(proposed, configured) {
@@ -3659,7 +3663,7 @@ export function apply(ctx, rawConfig = {}) {
   //
   // A roster is not the only way a schedule reaches a person. A notice taped to
   // a door, a Word file from the class group, a screenshot of the duty table, or
-  // a paragraph pasted out of a chat all say "you are on at 19:30" — none of them
+  // a paragraph pasted out of a chat all say "you are on at 19:00" — none of them
   // has columns, and none of them is a spreadsheet. This pipeline reads those:
   // text is pulled out locally (PDF / Word / PPT / plain text), pictures and
   // scanned pages are handed to the model as images, and the model answers with
@@ -3982,7 +3986,7 @@ export function apply(ctx, rawConfig = {}) {
     return isoDateOf(date) === text ? text : ''
   }
 
-  /** `9:5` -> `09:05`, `19：30` -> `19:30`, anything unusable -> ''. */
+  /** `9:5` -> `09:05`, `19：00` -> `19:00`, anything unusable -> ''. */
   function normaliseClock(value) {
     const match = /^(\d{1,2})\s*[:：.]\s*(\d{1,2})$/.exec(String(value ?? '').trim())
     if (match === null) return ''
@@ -4135,7 +4139,7 @@ export function apply(ctx, rawConfig = {}) {
 
   // ---- material → schedule: the local fallback -----------------------------
   //
-  // No model, no problem: a notice that says "11月4日 07:00-07:30 示例值班甲"
+  // No model, no problem: a notice that says "11月4日 08:00-08:30 示例值班甲"
   // states everything the timeline needs, and a scanner can read it without
   // understanding anything else. That is the floor this feature stands on — when
   // the model is off, out of quota, or looking at a picture it cannot see, the
@@ -4171,7 +4175,7 @@ export function apply(ctx, rawConfig = {}) {
         return { date, token: match[0] }
       }
     }
-    // 11-04 / 11/4, but never the "00-07" inside "07:00-07:30".
+    // 11-04 / 11/4, but never the "00-08" inside "08:00-08:30".
     match = /(?<![\d:])(\d{1,2})\s*[-/]\s*(\d{1,2})(?![\d:])/.exec(text)
     if (match !== null) {
       const month = Number(match[1])
@@ -4232,14 +4236,14 @@ export function apply(ctx, rawConfig = {}) {
     return null
   }
 
-  const LOCAL_ACTION_WORDS = /(交|提交|报名|开会|会议|值班|点名|考试|上课|答辩|面试|截止|打卡|培训|讲座|活动|签到|交付|出差|体检|缴费|复习|晚自习|早自习)/
+  const LOCAL_ACTION_WORDS = /(交|提交|报名|开会|会议|值班|考勤|点名|考试|上课|答辩|面试|截止|打卡|培训|讲座|活动|签到|交付|出差|体检|缴费|复习|晚自习|晚间活动|早自习)/
 
   /**
    * A date range in one line: "12月10日–12月14日", "12/10–12/14", "2026-12-10 至 2026-12-14".
    *
    * Kept separate from `findLocalDate` because a range changes the *shape* of the
    * row: several days, one record. Every pattern needs a month or a year, so a
-   * clock range like "07:00–07:30" can never be mistaken for one — that is the
+   * clock range like "08:00–08:30" can never be mistaken for one — that is the
    * mistake that would turn every morning shift into a week-long task.
    */
   function findLocalDateRange(text, today) {
@@ -4519,7 +4523,7 @@ export function apply(ctx, rawConfig = {}) {
      * cannot both be right. When they disagree, the deterministic reading wins and
      * is labelled as such — a silent empty result would look like the feature
      * failed, and asking the user to trust a model that missed an explicit
-     * "11月4日 07:00" is worse than admitting which half produced the rows.
+     * "11月4日 08:00" is worse than admitting which half produced the rows.
      */
     if (events.length === 0 && local.length > 0) {
       return {
@@ -6117,7 +6121,7 @@ export function apply(ctx, rawConfig = {}) {
      * second import lost the first: the first roster stayed in `sources` with no
      * primary, or was replaced outright, and the import that followed rebuilt the
      * whole schedule from the one file it had just read. Adding is also what makes
-     * "先导入早打卡，再导入晚自习" end with both on the timeline.
+     * "先导入晨间活动，再导入晚间活动" end with both on the timeline.
      */
     const confirmedPath = typeof body.path === 'string' && body.path.trim() !== '' ? resolveWorkbookPath(normalisePath(body.path)) : ''
     const configured = configuredSources()
@@ -6126,8 +6130,8 @@ export function apply(ctx, rawConfig = {}) {
       for (const key of ['subject', 'note', 'weekOneMonday']) {
         if (typeof props[key] !== 'string' || props[key].trim() === '') continue
         // `fillOnly` guards a label that already exists: the panel's proposal is
-        // derived from the file ("晚自习"), while a configured one is what a
-        // person wrote down ("示例考勤点名"). A guess may fill a gap,
+        // derived from the file ("晚间活动"), while a configured one is what a
+        // person wrote down ("示例签到"). A guess may fill a gap,
         // never overwrite the answer.
         if (fillOnly && betterLabel('', target[key] ?? '') !== '') continue
         target[key] = props[key]
@@ -7080,6 +7084,7 @@ export function apply(ctx, rawConfig = {}) {
   })
 
   route('/netddl/replay', async (req, res) => {
+    if (!requirePost(req, res)) return
     try {
       const body = req.method === 'POST' ? await readBody(req) : {}
       const result = await netReader().replayRecipe({

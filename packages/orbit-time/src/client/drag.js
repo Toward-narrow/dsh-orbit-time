@@ -35,6 +35,9 @@ var React = util.React
 
 var POSITION_KEY = 'orbit-time.float.position'
 var COLLAPSED_KEY = 'orbit-time.float.collapsed'
+/** Storage version written by the wide-orbit pass (2). Older records carry no
+ * width, so their position describes the old narrow capsule. */
+var POSITION_VERSION = 2
 /** A press that travels less than this is a click, not a drag. */
 var DRAG_THRESHOLD = 4
 
@@ -59,7 +62,12 @@ function readPosition() {
     var parsed = JSON.parse(raw)
     if (parsed === null || typeof parsed !== 'object') return null
     if (!Number.isFinite(parsed.left) || !Number.isFinite(parsed.top)) return null
-    return { left: parsed.left, top: parsed.top }
+    return {
+      left: parsed.left,
+      top: parsed.top,
+      width: Number.isFinite(parsed.width) ? parsed.width : null,
+      version: Number.isFinite(parsed.version) ? parsed.version : 0,
+    }
   } catch (error) {
     return null
   }
@@ -69,7 +77,15 @@ function writePosition(box) {
   var seat = host()
   if (seat === null) return
   try {
-    seat.localStorage.setItem(POSITION_KEY, JSON.stringify({ left: Math.round(box.left), top: Math.round(box.top) }))
+    seat.localStorage.setItem(
+      POSITION_KEY,
+      JSON.stringify({
+        left: Math.round(box.left),
+        top: Math.round(box.top),
+        width: Number.isFinite(box.width) ? Math.round(box.width) : 0,
+        version: POSITION_VERSION,
+      }),
+    )
   } catch (error) {
     /* a private-mode browser refuses storage; the card still drags */
   }
@@ -192,6 +208,7 @@ var useBrowserEffect = typeof window === 'undefined' ? React.useEffect : React.u
 function useFloatingPosition(options) {
   var width = (options && options.width) || 244
   var margin = (options && options.margin) || 12
+  var migrateFromWidth = options && Number.isFinite(options.migrateFromWidth) ? options.migrateFromWidth : 0
   var ref = React.useRef(null)
   /** The grip: the one element a press has to land inside to move the card. */
   var gripRef = React.useRef(null)
@@ -255,7 +272,33 @@ function useFloatingPosition(options) {
     if (seat === null) return undefined
     if (boxRef.current === null) {
       var stored = readPosition()
-      applyBox(stored === null ? defaultBox(width, 220, margin) : { left: stored.left, top: stored.top, width: width, height: 220 })
+      if (stored === null) {
+        applyBox(defaultBox(width, 220, margin))
+      } else {
+        var left = stored.left
+        /**
+         * One migration for positions saved by the old 288 px capsule.
+         *
+         * The wide-orbit pass widens the capsule without moving its top-left if
+         * we simply reuse the stored left, which would push the card noticeably
+         * to the right of the spot the user chose. Keep its visual centre
+         * instead: `left + 288/2 == newLeft + actualWidth/2`. The new record
+         * stores the width + version so this runs once and never again.
+         */
+        var node = ref.current
+        if (migrateFromWidth > 0 && stored.version < POSITION_VERSION && node !== null) {
+          var actualWidth = node.offsetWidth > 0 ? node.offsetWidth : width
+          var screen = viewport()
+          left = util.clamp(
+            Math.round(stored.left + migrateFromWidth / 2 - actualWidth / 2),
+            margin,
+            Math.max(margin, screen.width - actualWidth - margin),
+          )
+          writePosition({ left: left, top: stored.top, width: actualWidth })
+          note('position widened ' + stored.left + ' -> ' + left + ' at width ' + actualWidth)
+        }
+        applyBox({ left: left, top: stored.top, width: width, height: 220 })
+      }
     }
     // Once the card has painted at its real size, pull it back inside the
     // viewport: a position saved on a bigger window is off screen otherwise.
@@ -272,7 +315,7 @@ function useFloatingPosition(options) {
       scheduler.current.cancel(handle)
       seat.removeEventListener('resize', onResize)
     }
-  }, [applyBox, margin, measure, width])
+  }, [applyBox, margin, measure, migrateFromWidth, width])
 
   /**
    * The drag, listened for on the document rather than on the grip.

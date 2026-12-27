@@ -3255,7 +3255,7 @@
    all competed for 248 px, and with the text able to shrink to nothing the two
    buttons ended up *left of the grip* with the clock running under them â€” which
    is exactly what "æŒ‰é’®å’Œæ•°å­—æœ‰é‡å " looks like on screen. Declaring the columns
-   makes the geometry a fact instead of an outcome: 30 px of grip, 30 px of ring,
+   makes the geometry a fact instead of an outcome: 30 px of grip, 44 px of ring,
    the buttons at their natural width, and the text taking whatever is left.
    `scripts/../.tools/browser-click.mjs` measures every lane and fails if two of
    them overlap, so this cannot quietly come back. */
@@ -3267,7 +3267,7 @@
   bottom: 18px;
   z-index: 30;
   display: grid;
-  grid-template-columns: 30px 30px minmax(0, 1fr) auto;
+  grid-template-columns: 30px 44px minmax(0, 1fr) auto;
   /* The first row is the familiar ring + clock + actions. The agenda rail is a
      second row spanning every column: it gets the whole inner width, so a title
      like 示例课程甲 is not squeezed into the narrow column beside the ring.
@@ -3277,29 +3277,34 @@
     "grip ring body actions"
     "rail rail rail rail";
   align-items: center;
-  column-gap: 8px;
+  column-gap: 10px;
   /* The resting capsule grows with its agenda rows. Height is deliberately not
      fixed: the rail is the feature. `min-height` keeps the one-line/idle shape
      the familiar 60 px pill, and panel.js clears the CSS `bottom` as soon as a
      remembered inline `top` exists, so auto height cannot stretch between them. */
   min-height: 60px;
-  /* Slimmer vertically by tightening the header and rail, not by dropping rows:
-     the 30 px ring sits in a 38 px grip/header row (down from 42), the outer
-     padding is 8 px (down from 9), and each rail row (styles-relay.css) is
-     18.3 px instead of 19.6 px. A two-row capsule goes from 107 px to 96.6 px —
-     a touch below the original after the earlier 77 px / 84.6 px passes felt
-     too tight; all labels, titles, times and captions stay. */
-  padding: 8px 8px 8px 6px;
+  /* Wide orbit: no row grows vertically. With no rail the 44 px ring and 7 px
+     vertical padding add up to the same 60 px minimum as before; once an agenda
+     rail is present the padding tightens to 5 px, so the 44 px ring takes the
+     space the 38 px header plus 8 px padding used to own. Two rows stay 96.6 px. */
+  padding: 7px 8px 7px 6px;
   border: 1px solid var(--ot-border-strong);
-  border-radius: 22px;
+  border-radius: 24px;
   background: var(--ot-overlay);
-  box-shadow: 0 14px 34px rgba(0, 0, 0, 0.4);
+  box-shadow:
+    0 16px 38px rgba(0, 0, 0, 0.36),
+    0 1px 0 color-mix(in srgb, var(--ot-text) 8%, transparent) inset;
   backdrop-filter: blur(16px);
   /* Opt back in: an overlay entry is click-through until it does. */
   pointer-events: auto;
   cursor: default;
   overflow: hidden;
   animation: ot-pop 0.3s cubic-bezier(0.2, 0.9, 0.25, 1);
+}
+
+.ot-float-mini.has-agenda {
+  padding-top: 5px;
+  padding-bottom: 5px;
 }
 
 /* The card's own header text is not a hit target for selection, so a drag that
@@ -3316,7 +3321,7 @@
   align-items: center;
   justify-content: center;
   width: 30px;
-  height: 38px;
+  height: 44px;
   margin-left: -4px;
   padding: 0;
   border: 0;
@@ -3324,6 +3329,11 @@
   background: transparent;
   color: var(--ot-text-dim);
   line-height: 0;
+}
+
+.ot-float-mini > .ot-grip svg {
+  width: 14px;
+  height: 14px;
 }
 
 .ot-float-mini .ot-grip:hover {
@@ -3355,15 +3365,24 @@
 }
 
 .ot-float-mini-actions .ot-btn {
-  height: 22px;
-  min-width: 24px;
-  padding: 0 4px;
+  height: 30px;
+  min-width: 32px;
+  padding: 0 5px;
+}
+
+.ot-float-mini-actions .ot-btn svg {
+  width: 15px;
+  height: 15px;
 }
 
 .ot-float-mini-ring {
-  width: 30px;
-  height: 30px;
+  width: 44px;
+  height: 44px;
   flex: none;
+  border-radius: 50%;
+  /* A quiet halo under the larger ring: enough to lift it off the card, not a
+     second border. Decorative only — it contributes no layout box. */
+  filter: drop-shadow(0 0 10px color-mix(in srgb, var(--ot-float-accent) 24%, transparent));
 }
 
 /* Number and its caption on one line: `3时52分 后结束` reads as a sentence, and
@@ -3371,7 +3390,7 @@
 .ot-float-mini-headline {
   display: flex;
   align-items: baseline;
-  gap: 4px;
+  gap: 5px;
   min-width: 0;
   line-height: 1.1;
   /* The caption used to paint past this row and under the expand button. The row
@@ -3381,18 +3400,18 @@
 
 .ot-float-mini-time {
   flex: 0 0 auto;
-  font-size: 18px;
+  font-size: 24px;
   font-weight: 700;
   font-variant-numeric: tabular-nums;
-  line-height: 1.1;
+  line-height: 1.05;
   white-space: nowrap;
 }
 
-/* A long countdown (`23时24分`, `1天22时`) at 18 px plus its caption fits the
-   content-fit capsule up to 288 px; only a genuinely longer string drops a size.
+/* A long countdown (`23时24分`, `1天22时`) at 24 px plus its caption fits the
+   wide capsule; only a genuinely longer string drops a size.
    The switch is decided from the string in panel.js; this is only the face. */
 .ot-float-mini-time-compact {
-  font-size: 13px;
+  font-size: 18px;
   letter-spacing: -0.02em;
 }
 
@@ -3407,11 +3426,11 @@
  * budgets for ~88 px: 13 px number + 4 px gap + 9.5 px caption.
  */
 .ot-float-mini-headline-compact {
-  gap: 4px;
+  gap: 5px;
 }
 
 .ot-float-mini-headline-compact .ot-float-mini-caption {
-  font-size: 9.5px;
+  font-size: 11px;
 }
 
 .ot-float-mini-caption {
@@ -3421,14 +3440,15 @@
   text-overflow: ellipsis;
   /* The annotation accent, not the theme ink — see `--ot-float-accent`. */
   color: var(--ot-float-accent);
-  font-size: 10px;
+  font-size: 12px;
   letter-spacing: 0.02em;
   white-space: nowrap;
 }
 
 .ot-float-mini-meta {
   color: var(--ot-text-dim);
-  font-size: 10.5px;
+  font-size: 11px;
+  line-height: 1.25;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -3439,7 +3459,7 @@
   flex: 1;
   display: flex;
   flex-direction: column;
-  gap: 3px;
+  gap: 2px;
   /* Hard stop for anything the row still cannot fit: text may be ellipsised, but
      it may never be painted over the controls. */
   overflow: hidden;

@@ -506,17 +506,22 @@ var MINI_AGENDA_LIMIT = 4
 /**
  * The resting capsule's width is content-driven, inside these two rails.
  *
- * It used to be a constant 348 (then 320) px whether or not the month's rows
- * filled it. A fixed width is what made it cover page content: short titles paid
- * for room they never used, and the longest title still got elided. Now the grid
- * is `width: fit-content`, so the capsule is exactly as wide as its widest line
- * (clock + caption, or tag + title + time) up to 288 px — and no narrower than
- * 260, which keeps a very short state from collapsing into an awkward sliver.
- * The 288 px ceiling still fits `23时24分 后结束` at 18 px (the compact rail
- * spacing below is what buys the room) and the full `准备课程材料`.
+ * The "wide orbit" pass makes the same widget read larger without growing a
+ * single vertical pixel: the ring goes 30 → 44 px and the headline 18 → 24 px,
+ * while the capsule's width opens from 260–288 to 384–448 px. It is still
+ * `width: fit-content`, so a short title gets the new 384 px floor (a deliberate
+ * landscape presence, not the old 260 px sliver) and a long one can use up to
+ * 448 px before it ellipsises. Height is unaffected: the taller ring uses the
+ * header band's existing vertical budget and the rail keeps its 18.3 px rows.
+ *
+ * 384 px still leaves the full 24 px headline + caption roomy on every state
+ * (the widest common form, `23时24分 后结束`, fits with plenty to spare), so
+ * the compact face is reserved for genuinely long values.
  */
-var MINI_CAPSULE_WIDTH_MAX = 288
-var MINI_CAPSULE_WIDTH_MIN = 260
+var MINI_CAPSULE_WIDTH_MAX = 448
+var MINI_CAPSULE_WIDTH_MIN = 384
+/** The pre-wide-orbit ceiling, used once to re-centre a remembered position. */
+var MINI_CAPSULE_WIDTH_LEGACY = 288
 var AGENDA_RELATION_LABELS = {
   next: '下一件',
   same: '同刻',
@@ -767,10 +772,10 @@ function FloatingWidget() {
   })
   var rawRelay = state && state.snapshot ? state.snapshot.relay : null
   var relayNow = timeline.relayOf(rawRelay, agendaIds)
-  // The drag clamp uses the ceiling (the most the card can ever take); the box
-  // itself is measured from the DOM on use, so a fit-content card narrower than
-  // the ceiling is clamped and dragged by its real width.
-  var miniWidth = MINI_CAPSULE_WIDTH_MAX
+  // Start from the floor: most states sit exactly here, so a first-time card
+  // lands at its true right margin rather than leaving the ceiling's spare room.
+  // Once mounted, drag and clamp always measure the real box.
+  var miniWidth = MINI_CAPSULE_WIDTH_MIN
   var expandedPair = React.useState(function () {
     return drag.readCollapsed(false) === false
   })
@@ -825,7 +830,14 @@ function FloatingWidget() {
   var pillGrip = React.useRef(null)
   var miniGrip = React.useRef(null)
   var pill = drag.useFloatingPosition({ width: 320, margin: 12, handle: pillGrip })
-  var mini = drag.useFloatingPosition({ width: miniWidth, margin: 12, handle: miniGrip })
+  var mini = drag.useFloatingPosition({
+    width: miniWidth,
+    margin: 12,
+    handle: miniGrip,
+    // Positions saved before the wide-orbit pass have no width; treat them as
+    // the old 288 px maximum so the card grows about its old centre, not right.
+    migrateFromWidth: MINI_CAPSULE_WIDTH_LEGACY,
+  })
 
   // The drag's own diagnostics channel. Whatever the pointer does to the grip is
   // reported with the live layout attached, because "拖不动" has two halves — the
@@ -1187,26 +1199,23 @@ function FloatingWidget() {
   /**
    * Whether the number needs the smaller face.
    *
-   * The 272 px card gives the number and its caption one ~100 px column, and the
-   * expand button starts right after it. `23时24分` at 18 px is 77 px of digits and
-   * CJK, plus `后开始` is another 31 px — the caption painted under the button and
-   * its hover background covered the word. Width is estimated per character
-   * (CJK is a full em, digits are roughly 0.55 em) and anything past ~3.4 em
-   * drops to the compact face, which keeps the pair inside the column. This is an
-   * estimate on purpose: measuring text inside render would need a layout pass
-   * per tick for a number that only changes once a second.
+   * The wide capsule gives the number and caption a ~200 px column, so `23时24分`
+   * at 24 px (~101 px) plus `后开始` (~36 px) still clears the controls with room
+   * to spare. Width is estimated per character (CJK is a full em, digits are
+   * roughly 0.55 em). Only a value past 6.0 em — longer than any ordinary day or
+   * hour countdown — drops to the compact face. This is an estimate on purpose:
+   * measuring text inside render would need a layout pass per tick for a number
+   * that only changes once a second.
    */
   var dotEm = 0
   Array.from(String(dotText)).forEach(function (ch) {
     dotEm += /[\u2e80-\u9fff\uf900-\ufaff\uff00-\uffef]/.test(ch) ? 1 : 0.55
   })
-  // The content-fit capsule may reach 288 px, where the headline (number + gap +
-  // caption) has ~112 px: `23时24分` at 18 px is ~78 px and `后结束` ~31, so the
-  // normal long values keep the full face. The 4.8 em budget matches that
-  // ceiling; only genuinely longer values drop to the compact face. Removing the
-  // old 300 px row-less branch is intentional — that state is content-fit too, so
-  // it takes the same full-clock budget and only shrinks when its own text does.
-  var compactClock = dotEm > 4.8
+  // The 6.0 em budget matches the 24 px headline's 384 px floor (including the
+  // caption); normal long values keep the full face and only genuinely longer
+  // strings step down. Row-less states use the same budget — they are wider than
+  // the old 300 px row-less branch, not narrower.
+  var compactClock = dotEm > 6.0
   /**
    * The title names the row the number counts. The host now says which row that
    * is (`title`), because the priority is no longer "current first": when a row
@@ -1267,7 +1276,7 @@ function FloatingWidget() {
      */
     var miniHasAgenda = agendaNow.rows.length > 0
     // Width follows the content (see MINI_CAPSULE_WIDTH_MAX): long titles stop at
-    // 288 px and ellipsise there; shorter states take only the room they need.
+    // 448 px and ellipsise there; the 384 px floor gives every state a wide stance.
     var miniInline = Object.assign(
       {
         width: 'fit-content',
@@ -1313,34 +1322,39 @@ function FloatingWidget() {
         ariaLabel: '拖动小卡片',
       }),
       ui.ring({
-        size: 30,
-        stroke: 4,
+        size: 44,
+        stroke: 5,
         className: 'ot-float-mini-ring',
         // The ring used to be the pomodoro's and nothing else — with no focus
         // session it was an empty circle beside a live schedule. It is the
         // schedule's now: how far through the block, with a notch where the next
         // row inside it begins.
         progress: clockFace !== null ? clockFace.progress : timer ? timer.progress : 0,
-        // One notch on the dot: a 30 px ring cannot say three things.
+        // One notch on the resting ring: the rail still carries the full list.
         marks: clockMarks.slice(0, 1),
         break: spanFace !== null ? clockFace.days.index >= clockFace.days.total : timer ? timer.phase === 'short' || timer.phase === 'long' : false,
         gradientId: 'ot-mini-gradient',
-        // 30 px cannot hold a number *and* explain it, but it can hold a counted
-        // ring: `3/5` in the middle, three of five cells lit around it.
+        // The 44 px ring has room for a counted ring: `3/5` in the middle and one
+        // cell per day lit around it. It no longer needs a tiny "play" glyph to
+        // stand in for the whole schedule.
         segments: spanFace !== null ? clockFace.days.total : 0,
         doneIndex: spanFace !== null ? clockFace.days.index - 1 : -1,
-        children: h(
-          'span',
-          { style: { fontSize: spanFace !== null ? 8.5 : 9, fontWeight: 700, fontVariantNumeric: 'tabular-nums' } },
+        children:
           spanFace !== null
-            ? // The dot is too small for the number *and* the day count, so the
-              // run stays in the middle (one cell per day is the ring) and the
-              // headline says what the number counts.
-              clockFace.days.index + '/' + clockFace.days.total
+            ? h(
+                'span',
+                { style: { fontSize: 11.5, fontWeight: 700, fontVariantNumeric: 'tabular-nums', lineHeight: 1 } },
+                // The run stays in the middle (one cell per day is the ring) and
+                // the headline says what the number counts.
+                clockFace.days.index + '/' + clockFace.days.total,
+              )
             : timer && timer.phase !== 'idle'
-              ? String(Math.ceil(timer.remainingMs / 60000))
-              : '▶',
-        ),
+              ? h(
+                  'span',
+                  { style: { fontSize: 13, fontWeight: 700, fontVariantNumeric: 'tabular-nums', lineHeight: 1 } },
+                  String(Math.ceil(timer.remainingMs / 60000)),
+                )
+              : ui.glyph('play', 17),
       }),
       h(
         'div',

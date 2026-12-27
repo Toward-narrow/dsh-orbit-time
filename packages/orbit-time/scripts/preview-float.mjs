@@ -253,7 +253,7 @@ const afterRun = { id: 'after-run', title: '示例任务乙', start: 353, end: 4
 /** Tomorrow's class (base is Thu 14:07, so +591 min is tomorrow 00:00). */
 const tomorrowClass = { id: 'tomorrow-class', title: '示例课程甲', start: 24 * 60 + 23, end: 24 * 60 + 118, phase: 'upcoming', classroom: '示例教室 101' }
 /** The evening arrangement after that run — the one the third line names. */
-const tomorrowDuty = { id: 'tomorrow-duty', title: '示例考勤点名', start: 24 * 60 + 323, end: 24 * 60 + 413, phase: 'upcoming', location: '示例区' }
+const tomorrowDuty = { id: 'tomorrow-duty', title: '示例签到', start: 24 * 60 + 293, end: 24 * 60 + 373, phase: 'upcoming', location: '示例区' }
 /** Day four of six, for the guard state that mirrors the reported card. */
 const spanFixtureGuard = {
   id: 'sp-guard',
@@ -306,6 +306,27 @@ const states = [
         },
       }),
       ['后天', '大后天'],
+    ),
+  },
+  {
+    key: 'wide-two',
+    title: '周一的下一件与紧接同场：3天20时 后开始，宽幅里两条都读得全',
+    snapshot: withDayLabels(
+      snapshotWith({
+        // 14:30–16:05 followed by 16:25–18:00: the same pair the wide capsule
+        // is meant to keep legible without turning into a two-row billboard.
+        nears: [
+          { id: 'mon-class-a', title: '示例课程甲', start: 5783, end: 5878, phase: 'upcoming', classroom: '示例教室 101' },
+          { id: 'mon-class-b', title: '示例课程乙', start: 5898, end: 5993, phase: 'upcoming', classroom: '示例教室 102' },
+        ],
+        clock: {
+          mode: 'next', caption: '后开始', title: '示例课程甲', start: '14:30',
+          text: '3 天 20 小时', short: '3天20时', tiny: '3天20时', scale: 'day',
+          seconds: 331_200, totalSeconds: 0, progress: 0.28, running: false, direction: 'down',
+          marks: [], mark: null, block: null,
+        },
+      }),
+      ['周一', '周一'],
     ),
   },
   {
@@ -422,10 +443,10 @@ const states = [
             {
               id: tomorrowDuty.id,
               title: tomorrowDuty.title,
-              start: '19:30',
-              end: '21:00',
+              start: '19:00',
+              end: '20:20',
               dayLabel: '明天',
-              minutesUntilStart: 24 * 60 + 323,
+              minutesUntilStart: 24 * 60 + 293,
               timeShape: 'span',
               phase: 'upcoming',
               origin: 'manual',
@@ -446,8 +467,8 @@ const states = [
               place: '线上',
             },
           ],
-          line: '课后 明天 19:30 示例考勤点名 · 后天 10:00 示例任务乙',
-          lineShort: '课后 明天 19:30 示例部门',
+          line: '课后 明天 19:00 示例签到 · 后天 10:00 示例任务乙',
+          lineShort: '课后 明天 19:00 示例签到',
         },
         clock: {
           mode: 'guard', caption: '后开始', title: '示例课程甲', start: '14:30',
@@ -703,11 +724,11 @@ const html = `<!doctype html>
   .stage > .ot-root { width: 100%; }
   /* The card is fixed to the viewport in the app; on the sheet it must sit still. */
   .stage .ot-float-mini, .stage .ot-float-shell { position: relative !important; right: auto !important; bottom: auto !important; max-height: none !important; }
-  /* The resting capsule hugs its content: fit-content inside 260..288 px, with
-     a 30 px ring in a 38 px header and 18.3 px rail rows, so two rows are ~97 px
-     tall. The sheet forces neither dimension, or it would hide the very
-     "收腰 / 收高" the capsule is doing now. */
-  .stage .ot-float-mini { width: fit-content !important; min-width: 260px; max-width: 288px; }
+  /* The resting capsule hugs its content: fit-content inside 384..448 px, with
+     a 44 px ring in a 44 px header and the same 18.3 px rail rows, so two rows
+     stay ~97 px tall. The sheet forces neither dimension, or it would hide the
+     wide footprint the capsule is doing now. */
+  .stage .ot-float-mini { width: fit-content !important; min-width: 384px; max-width: 448px; }
   .stage .ot-float-shell { width: 320px !important; }
   /* A still has to be the settled state, not a frame of the entrance animation.
      The root itself is included: .ot-float-mini and .ot-float-shell carry
@@ -723,7 +744,7 @@ const html = `<!doctype html>
 </style></head>
 <body><div class="sheet">
   <h1>Orbit Time · 悬浮卡：数字与环在说什么</h1>
-  ${wantedShapes.includes('mini') ? '<h2>收起态 · 内容自适应胶囊（宽 260–288 px，按内容收腰；两行 97 px）</h2>' + render('mini') : ''}
+  ${wantedShapes.includes('mini') ? '<h2>收起态 · 全景小环（宽 384–448 px，44 px 环；两行仍为 97 px）</h2>' + render('mini') : ''}
   ${wantedShapes.includes('expanded') ? '<h2>展开态 · 320 px 卡片</h2>' + render('expanded') : ''}
 </div></body></html>`
 

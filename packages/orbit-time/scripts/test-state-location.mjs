@@ -64,7 +64,7 @@ function seedLegacy(temp) {
   writeFileSync(join(dir, 'config.json'), JSON.stringify({ profile: { name: '张三' } }), 'utf8')
   writeFileSync(
     join(dir, 'runtime.json'),
-    JSON.stringify({ events: [{ id: 'ev_1', title: '示例值班甲', date: '2026-10-28', start: '07:00', end: '07:30' }] }),
+    JSON.stringify({ events: [{ id: 'ev_1', title: '示例值班甲', date: '2026-10-28', start: '08:00', end: '08:30' }] }),
     'utf8',
   )
   writeFileSync(join(dir, 'uploads', '示例部门值班排班表.xlsx'), 'legacy-bytes', 'utf8')

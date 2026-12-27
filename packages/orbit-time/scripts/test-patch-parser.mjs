@@ -52,8 +52,8 @@ check('comment stripping respects quotes and hashes in plain text', () => {
 check('scalars cover the shapes a patch uses', () => {
   const cases = [
     ['[30, 10, 5, 0]', [30, 10, 5, 0]],
-    ['["早打卡", "打卡"]', ['早打卡', '打卡']],
-    ['"07:00"', '07:00'],
+    ['["晨间活动", "打卡"]', ['晨间活动', '打卡']],
+    ['"08:00"', '08:00'],
     ['true', true],
     ['false', false],
     ['""', ''],

@@ -256,19 +256,17 @@ function checkStylesLater() {
   })
 
   /**
-   * The capsule got shorter by tightening its rhythm, not by hiding a row.
+   * The wide-orbit pass grows the capsule sideways, not taller.
    *
-   * These are the exact vertical budgets the layout depends on: a 30 px ring
-   * in a 38 px grip/header row, 8 px top/bottom padding, 3 px between header
-   * and rail, a 1 px row gap, and 18.3 px per rail row (11 px x 1.3 + 2 px
-   * top/bottom = 18.3). Two rows plus borders and padding therefore measure
-   * 96.6 px: the earlier 77 px and 84.6 px passes felt too compressed; this is
-   * a little taller while still below the original 107.2 px. The original
-   * information is untouched: labels, titles, times and relay keep their sizes;
-   * only air and the 34 px ring shrink. Pinning the numbers here means a future
-   * width tweak cannot silently restart growing the capsule taller.
+   * These are the exact vertical budgets the layout depends on. A row-less
+   * capsule spends 7 px top/bottom padding + a 44 px header band = 60 px. With
+   * an agenda rail the padding tightens to 5 px: 5 + 44 + 3 + 2 x 18.3 + 1 px
+   * still equals the old 96.6 px. Each rail row keeps its old 18.3 px height as
+   * 2 px + a 14.3 px line box + 2 px, even though its type grew from 11 to 12 px.
+   * Pinning the numbers here means a future width or type tweak cannot silently
+   * restart growing the capsule taller.
    */
-  check('the resting capsule is slimmer vertically without dropping its rail', () => {
+  check('the wide capsule grows sideways only and keeps its vertical rhythm', () => {
     const css = styleTags.map((tag) => tag.textContent).join('')
     const blockOf = (selector) => {
       // `.ot-float-mini` has two top-level rules (pointer-events, then the grid);
@@ -283,19 +281,25 @@ function checkStylesLater() {
     }
     const blocks = {
       '.ot-float-mini': [
-        'grid-template-columns: 30px 30px minmax(0, 1fr) auto;',
-        'padding: 8px 8px 8px 6px;',
+        'grid-template-columns: 30px 44px minmax(0, 1fr) auto;',
+        'padding: 7px 8px 7px 6px;',
         'min-height: 60px;',
       ],
-      '.ot-float-mini .ot-grip': ['height: 38px;'],
+      '.ot-float-mini.has-agenda': ['padding-top: 5px;', 'padding-bottom: 5px;'],
+      '.ot-float-mini .ot-grip': ['height: 44px;'],
       '.ot-float-mini > .ot-float-mini-railwrap': ['gap: 2px;', 'margin-top: 3px;'],
-      '.ot-float-mini-actions .ot-btn': ['height: 22px;', 'min-width: 24px;', 'padding: 0 4px;'],
-      '.ot-float-mini-ring': ['width: 30px;', 'height: 30px;'],
+      '.ot-float-mini-actions .ot-btn': ['height: 30px;', 'min-width: 32px;', 'padding: 0 5px;'],
+      '.ot-float-mini-ring': ['width: 44px;', 'height: 44px;'],
       '.ot-float-mini-headline': ['line-height: 1.1;'],
-      '.ot-float-mini-time': ['line-height: 1.1;'],
+      '.ot-float-mini-time': ['font-size: 24px;', 'line-height: 1.05;'],
       '.ot-float-mini .ot-float-agenda': ['gap: 1px;', 'margin-top: 0;'],
-      '.ot-float-mini .ot-float-agenda-row': ['padding: 2px 3px 2px 2px;', 'line-height: 1.3;'],
-      '.ot-float-mini .ot-float-agenda::before': ['top: 9px;', 'bottom: 9px;'],
+      '.ot-float-mini .ot-float-agenda-row': [
+        'grid-template-columns: 10px auto minmax(0, 1fr) minmax(46px, auto);',
+        'padding: 2px 3px 2px 2px;',
+        'font-size: 12px;',
+        'line-height: 14.3px;',
+      ],
+      '.ot-float-mini .ot-float-agenda::before': ['left: 6.5px;', 'top: 9px;', 'bottom: 9px;'],
     }
     const missing = []
     for (const [selector, declarations] of Object.entries(blocks)) {
@@ -305,7 +309,7 @@ function checkStylesLater() {
       }
     }
     if (missing.length > 0) throw new Error(`the capsule grew back: ${missing.join('; ')}`)
-    return '30 px ring in a 38 px header, 8 px padding, 18.3 px rail rows; two rows stay 96.6 px tall'
+    return '44 px ring in a 44 px header, 18.3 px rail rows; two rows stay 96.6 px tall'
   })
 }
 
@@ -542,7 +546,7 @@ function buildMonth() {
       { id: 'now', title: '项目例会', start: '13:00', end: '14:00', place: '示例教室 101', done: false },
       { id: 'past', title: '示例课程十二', start: '07:00', end: '08:00', place: '示例语音室', done: true },
     ],
-    '2026-03-17': [{ id: 'duty', title: '示例考勤点名', start: '19:30', end: '20:50', place: 'A101', done: false }],
+    '2026-03-17': [{ id: 'duty', title: '示例签到', start: '19:00', end: '20:20', place: 'A101', done: false }],
   }
   const grid = []
   for (let index = 0; index < 42; index += 1) {
@@ -951,7 +955,7 @@ check('the import confirmation is an in-panel bar with the real import counts', 
       error: null,
       modelNote: '',
       preview: {
-        file: 'C:\\Users\\x\\Desktop\\示例部门晚自习排班表.xlsx',
+        file: 'C:\\Users\\x\\Desktop\\示例部门晚间活动排班表.xlsx',
         sheet: 'Sheet1',
         headerRow: 1,
         rowCount: 120,
@@ -961,7 +965,7 @@ check('the import confirmation is an in-panel bar with the real import counts', 
         warnings: [],
         plan: { rows: 120, matched: 7, importable: 4, past: 2, beyondHorizon: 1, undated: 0, firstDate: '2026-11-04', lastDate: '2026-12-16', horizonDays: 60, ownerNames: ['张三'] },
       },
-      analysis: { mode: 'local', confidence: 0.78, summary: '网格表', hints: [], timeRules: [{ match: ['晚自习'], start: '19:30', end: '20:50' }], mapping: {}, missing: [] },
+      analysis: { mode: 'local', confidence: 0.78, summary: '网格表', hints: [], timeRules: [{ match: ['晚间活动'], start: '19:00', end: '20:20' }], mapping: {}, missing: [] },
     },
   })
   const html = renderToStaticMarkup(h(app.SettingsView, { store: realStore, snapshot }))
@@ -1008,19 +1012,19 @@ check('a reading shows its proposed events, editable, before anything is written
         mode: 'model',
         model: { provider: 'demo-provider', model: 'demo-model' },
         events: [
-          { date: '2026-11-04', start: '07:00', end: '07:30', title: '示例值班甲', location: '示例门口', notes: '带上签到表', confidence: 0.86 },
-          { date: '2026-11-04', start: '19:30', end: '20:50', title: '示例考勤点名', location: '', notes: '', confidence: 0.6 },
+          { date: '2026-11-04', start: '08:00', end: '08:30', title: '示例值班甲', location: '示例楼大厅', notes: '带上签到表', confidence: 0.86 },
+          { date: '2026-11-04', start: '19:00', end: '20:20', title: '示例签到', location: '', notes: '', confidence: 0.6 },
         ],
         excluded: [{ title: '李四交材料', reason: '是 李四 的事，不是你的' }],
         summary: '读了两次值班，其中一条是别人的。',
-        hints: ['早打卡在门口签到'],
+        hints: ['晨间活动在门口签到'],
         confidence: 0.72,
         modelNote: 'AI 读的',
       },
       plan: { rows: 1, matched: 1, importable: 1, past: 0, beyondHorizon: 0, undated: 0, firstDate: '2026-11-04', lastDate: '2026-11-04', horizonDays: 60, ownerNames: ['张三'] },
       draft: [
-        { key: 'x0', date: '2026-11-04', start: '07:00', end: '07:30', title: '示例值班甲', location: '示例门口', notes: '带上签到表', confidence: 0.86, include: true },
-        { key: 'x1', date: '2026-11-04', start: '19:30', end: '20:50', title: '示例考勤点名', location: '', notes: '', confidence: 0.6, include: false },
+        { key: 'x0', date: '2026-11-04', start: '08:00', end: '08:30', title: '示例值班甲', location: '示例楼大厅', notes: '带上签到表', confidence: 0.86, include: true },
+        { key: 'x1', date: '2026-11-04', start: '19:00', end: '20:20', title: '示例签到', location: '', notes: '', confidence: 0.6, include: false },
       ],
       error: null,
     },
@@ -1033,7 +1037,7 @@ check('a reading shows its proposed events, editable, before anything is written
     'AI 读出来的日程',
     'ot-extract-row',
     '示例值班甲',
-    '示例考勤点名',
+    '示例签到',
     '全不选',
     '不属于你',
   ]
@@ -1234,7 +1238,7 @@ check('the month calendar marks days that have schedules, and lists the picked d
     'ot-cal-grid',
     'ot-cal-cell',
     'data-marked="true"',
-    '示例考勤点名',
+    '示例签到',
     '2 天有日程 · 共 3 条',
   ]) {
     if (!html.includes(needle)) throw new Error(`calendar markup is missing ${needle}`)
@@ -1710,8 +1714,8 @@ check('the dot capsule says what its number counts, too', () => {
       id: 'far',
       title: '示例值班甲',
       phase: 'upcoming',
-      start: '07:00',
-      end: '07:30',
+      start: '08:00',
+      end: '08:30',
       startMs: now + 8 * 86_400_000 + 18 * 3_600_000,
       endMs: now + 8 * 86_400_000 + 18 * 3_600_000 + 30 * 60_000,
       minutesUntilStart: 8 * 1440 + 18 * 60,
@@ -2260,11 +2264,12 @@ check('the expanded card and next-up card carry all live rows and the near clust
   }
 })
 
-check('the capsule hugs its content within 288 px and every agenda row can be completed in place', () => {
+check('the capsule hugs its content within the wide 384–448 px rails and every agenda row can be completed in place', () => {
   // The reported capsule was 348 px, then 320 px while still called too wide.
-  // It now sizes to its content: inline `width: fit-content` inside the
-  // 260–288 px rails (the `min-width` / `max-width` are inline too), so a short
-  // state never pays for empty room and a long title ellipsises only past 288.
+  // It now has a wide-orbit floor: inline `width: fit-content` inside the
+  // 384–448 px rails (the `min-width` / `max-width` are inline too), so every
+  // state has a deliberate landscape presence and a long title ellipsises only
+  // past 448. Height is unchanged (see the vertical-budget check above).
   // This also pins the per-row completion button in the rail's existing
   // right-hand column, and the fourth-row budget / relay line, unchanged. The
   // click path is the same `eventAction('done')` call the panel already uses;
@@ -2298,8 +2303,8 @@ check('the capsule hugs its content within 288 px and every agenda row can be co
   const expectFitWidth = (html, cls) => {
     const style = styleOf(html, cls)
     if (!/(?:^|;)\s*width:\s*fit-content(?:;|$)/.test(style)) throw new Error(`.${cls} is not content-fit: ${style}`)
-    if (!/(?:^|;)\s*min-width:\s*260px(?:;|$)/.test(style) || !/(?:^|;)\s*max-width:\s*288px(?:;|$)/.test(style)) {
-      throw new Error(`.${cls} lost its 260–288 px rails: ${style}`)
+    if (!/(?:^|;)\s*min-width:\s*384px(?:;|$)/.test(style) || !/(?:^|;)\s*max-width:\s*448px(?:;|$)/.test(style)) {
+      throw new Error(`.${cls} lost its 384–448 px rails: ${style}`)
     }
     if (/(?:^|;)\s*width:\s*\d+(?:\.\d+)?px(?:;|$)/.test(style)) throw new Error(`.${cls} still pins a fixed width: ${style}`)
   }
@@ -2345,8 +2350,8 @@ check('the capsule hugs its content within 288 px and every agenda row can be co
 
     let html = render(true)
     expectFitWidth(html, 'ot-float-mini')
-    if (!/<div class="ot-ring ot-float-mini-ring" style="width:30px;height:30px">/.test(html)) {
-      throw new Error('the resting capsule is not using its compact 30 px ring')
+    if (!/<div class="ot-ring ot-float-mini-ring" style="width:44px;height:44px">/.test(html)) {
+      throw new Error('the resting capsule is not using its wide 44 px ring')
     }
     if (countOf(html, /class="ot-float-agenda-row"/g) !== 3) throw new Error('the rail lost one of its three rows')
     if (countOf(html, /data-ot-done="/g) !== 2) throw new Error('only the two rows with ids may expose a completion button')
@@ -2364,7 +2369,7 @@ check('the capsule hugs its content within 288 px and every agenda row can be co
     if (countOf(html, /class="ot-float-live"/g) !== 1 || !html.includes('aria-live="polite"')) {
       throw new Error('the floating card has no live region for the completion sentence')
     }
-    // The 288 px ceiling still fits the full 18 px clock beside its caption:
+    // The 384 px floor fits the full 24 px clock beside its caption:
     // 23时24分 后结束 must NOT fall back to the compact face.
     if (!html.includes('class="ot-float-mini-time">23时24分<')) throw new Error(`the full clock face was lost: ${html.slice(0, 600)}`)
     if (html.includes('ot-float-mini-time-compact') || html.includes('ot-float-mini-headline-compact')) {
@@ -2442,7 +2447,7 @@ check('the capsule hugs its content within 288 px and every agenda row can be co
     realStore.set({ snapshot, timer: snapshot.timer })
     seat.localStorage = previousStorage
   }
-  return 'fit-content 260–288, 2 of 3 rows completable (no-id inert), overflow and relay intact, expanded rail + list buttons, full 18px clock'
+  return 'fit-content 384–448, 2 of 3 rows completable (no-id inert), overflow and relay intact, expanded rail + list buttons, full 24 px clock'
 })
 
 /* ------------------------------------------- the blank page, as a test */
@@ -2943,7 +2948,7 @@ const timetableFixture = {
   ],
   courses: [
     { id: 'crs_math', name: '示例课程二', teacher: '李老师', location: 'A201', weekday: 1, sections: [1, 2], weeks: weekRange(1, 18), parity: 'all', color: '#5b8def', notes: '' },
-    { id: 'crs_phys', name: '示例课程四', teacher: '王老师', location: 'A103', weekday: 3, sections: [3, 4], weeks: weekRange(1, 18), parity: 'all', color: '#a970ff', notes: '' },
+    { id: 'crs_phys', name: '示例课程四', teacher: '李老师', location: 'A103', weekday: 3, sections: [3, 4], weeks: weekRange(1, 18), parity: 'all', color: '#a970ff', notes: '' },
     // An ICS that only carried a date: no periods, so it lives below the grid.
     { id: 'crs_ics', name: '示例课程十', teacher: '', location: '', weekday: 5, sections: [], weeks: weekRange(1, 16), parity: 'all', color: '#38d6c4', notes: 'ICS 只有日期' },
   ],

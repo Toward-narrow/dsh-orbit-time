@@ -94,11 +94,11 @@ const GRID_ANALYSIS = {
   model: { provider: 'demo-provider', model: 'demo-model' },
   layout: 'matrixDate',
   mapping: {},
-  timeRules: [{ match: ['早打卡', '打卡'], start: '07:00', end: '07:30' }],
+  timeRules: [{ match: ['晨间活动', '打卡'], start: '08:00', end: '08:30' }],
   weekOneMonday: '2026-08-31',
-  subject: '早打卡',
+  subject: '晨间活动',
   confidence: 0.88,
-  summary: '把这份表看成值班网格：78 行记录，时间按「早打卡」取 07:00–07:30。',
+  summary: '把这份表看成值班网格：78 行记录，时间按「晨间活动」取 08:00–08:30。',
   hints: ['网格表不需要列映射。', '必填字段已配齐，可以直接导入。'],
   missing: [],
   grid: true,
@@ -153,8 +153,8 @@ const PREVIEW = {
     ownerNames: ['张三'],
   },
   sample: [
-    { row: 2, date: '2026-10-28', start: '07:00', end: '07:30', title: '示例值班甲', person: '张三', location: '示例门', match: true, warnings: [], extras: {} },
-    { row: 3, date: '2026-11-18', start: '07:00', end: '07:30', title: '示例值班甲', person: '李四', location: '示例门', match: false, warnings: [], extras: {} },
+    { row: 2, date: '2026-10-28', start: '08:00', end: '08:30', title: '示例值班甲', person: '张三', location: '示例门', match: true, warnings: [], extras: {} },
+    { row: 3, date: '2026-11-18', start: '08:00', end: '08:30', title: '示例值班甲', person: '李四', location: '示例门', match: false, warnings: [], extras: {} },
   ],
 }
 
@@ -206,7 +206,7 @@ check('one click imports', () => {
   return '确认并导入'
 })
 check('the verdict reports the facts behind it', () => {
-  for (const needle of ['版式：值班 / 网格表', '工作表：Sheet1', '78 行数据', '07:00–07:30', '周次锚点 2026-08-31', '属于你的 1 行']) {
+  for (const needle of ['版式：值班 / 网格表', '工作表：Sheet1', '78 行数据', '08:00–08:30', '周次锚点 2026-08-31', '属于你的 1 行']) {
     if (!withAnalysis.includes(needle)) throw new Error(`missing ${needle}`)
   }
   return 'layout, sheet, rows, time rule, week anchor, matched rows'

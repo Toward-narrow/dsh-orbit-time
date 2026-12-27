@@ -24,15 +24,15 @@ from openpyxl.styles import Alignment, Font
 WEEKDAYS = ['周一', '周二', '周三', '周四']
 SLOTS_PER_WEEKDAY = 2
 
-# What a real roster writes beside the grid: the rooms, the clock it runs on, and
-# the duties of whoever is on. A tall merged cell on the right, exactly like the
-# 考勤负责人注意事项 column in the real 晚自习 sheet.
+# Notes a roster might put beside the grid: the rooms, the gathering time and
+# short instructions for whoever is on duty. A tall merged cell on the right,
+# like the notes column such sheets often carry.
 PROSE = [
-    '教室：3班：A101 4班：A102',
-    '点名时间：19：30 20：50',
-    '考勤负责人注意事项：',
-    '①一人负责两个班的晚自习考勤（教室在示例区）',
-    '②点名前先和班委要当晚的考勤记录',
+    '晚间活动场地：甲组 A101 乙组 A102',
+    '集合时间：19：00 20：20',
+    '现场签到须知：',
+    '①请提前 10 分钟到示例楼二层签到',
+    '②签到结束后把名单交给现场负责人',
 ]
 
 
@@ -54,7 +54,7 @@ def main():
     ws = wb.active
     ws.title = 'Sheet1'
 
-    ws['A1'] = '教室：3班 A101  4班 A102'
+    ws['A1'] = '场地：甲组 A101  乙组 A102'
     ws.merge_cells('A1:D1')
     ws['A1'].font = Font(bold=True)
 

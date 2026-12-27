@@ -30,6 +30,14 @@ credentials.json
 webddl/
 uploads/
 
+# local DSH profile, model-provider configuration and real-device screenshots stay local
+.credentials.yaml
+.credentials.*
+cordis.patch.yml
+cordis.yml
+profiles/
+packages/orbit-time/preview/live-*.png
+
 # personal schedule workbooks and local exports stay out of git; only the synthetic sample is tracked
 *.xlsx
 *.xls

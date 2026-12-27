@@ -209,7 +209,7 @@ const timetableFixture = {
     // Monday morning: the cell the Monday 08:30 meeting has to share.
     { id: 'crs_math', name: '示例课程二', teacher: '李老师', location: 'A201', weekday: 1, sections: [1, 2], weeks: weekRange(1, 18), parity: 'all', color: '#5b8def', notes: '' },
     // Wednesday morning: an unrelated class, drawn to prove course blocks survive.
-    { id: 'crs_phys', name: '示例课程四', teacher: '王老师', location: 'A103', weekday: 3, sections: [3, 4], weeks: weekRange(1, 18), parity: 'all', color: '#a970ff', notes: '' },
+    { id: 'crs_phys', name: '示例课程四', teacher: '李老师', location: 'A103', weekday: 3, sections: [3, 4], weeks: weekRange(1, 18), parity: 'all', color: '#a970ff', notes: '' },
   ],
   skips: [],
   warnings: [],

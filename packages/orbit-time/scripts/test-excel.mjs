@@ -248,7 +248,7 @@ check('merged-weekday roster generated', () => {
 check('the merged-weekday roster parses through the same spawn path', () => {
   const result = runPython(join(root, 'lib', 'parse-xlsx.py'), [
     WEEK_ROSTER,
-    JSON.stringify({ timeRules: [{ match: ['晚自习'], start: '19:30', end: '20:50' }], weekOneMonday: '2026-08-31', previewRows: 8 }),
+    JSON.stringify({ timeRules: [{ match: ['晚间活动'], start: '19:00', end: '20:20' }], weekOneMonday: '2026-08-31', previewRows: 8 }),
   ])
   if (result.status !== 0) throw new Error(result.stderr.trim() || `exit ${result.status}`)
   weekParsed = JSON.parse(result.stdout)
@@ -298,10 +298,9 @@ check('the first slot is not duplicated by the wider read', () => {
  * What the duty *is*.
  *
  * A roster says who is on duty and never what the duty is; the answer is in the
- * prose beside the grid ("点名时间：19：30 20：50", "①一人负责两个班的晚自习考勤").
- * Ignoring it produces entries labelled from the file name, which is how a
- * study-hall roll call ends up announced as a morning check-in: the title, the
- * clock, and the sheet's own wording all disagree and nothing notices.
+ * prose beside the grid ("集合时间：19：00 20：20", "①请提前 10 分钟到场签到").
+ * Ignoring it produces entries labelled from the file name, and a guessed
+ * window can silently disagree with the clock the sheet states in prose.
  * ------------------------------------------------------------------------- */
 
 const PROSE_ROSTER = join(workDir, 'week-roster-prose.xlsx')
@@ -316,14 +315,14 @@ check('roster with prose beside the grid generated', () => {
 check('the sheet prose is reported, and the grid columns are not mistaken for it', () => {
   const result = runPython(join(root, 'lib', 'parse-xlsx.py'), [
     PROSE_ROSTER,
-    JSON.stringify({ subject: '晚自习考勤', weekOneMonday: '2026-08-31', previewRows: 4 }),
+    JSON.stringify({ subject: '晚间活动', weekOneMonday: '2026-08-31', previewRows: 4 }),
   ])
   if (result.status !== 0) throw new Error(result.stderr.trim() || `exit ${result.status}`)
   proseParsed = JSON.parse(result.stdout)
   if (proseParsed.ok !== true) throw new Error(proseParsed.error || 'ok was not true')
   const notes = proseParsed.sheetNotes || []
-  if (!notes.some((line) => line.includes('点名时间'))) throw new Error(`the clock line was missed: ${JSON.stringify(notes)}`)
-  if (!notes.some((line) => line.includes('一人负责两个班'))) throw new Error(`the duty line was missed: ${JSON.stringify(notes)}`)
+  if (!notes.some((line) => line.includes('集合时间'))) throw new Error(`the clock line was missed: ${JSON.stringify(notes)}`)
+  if (!notes.some((line) => line.includes('提前 10 分钟'))) throw new Error(`the instruction line was missed: ${JSON.stringify(notes)}`)
   for (const line of notes) {
     if (/^第?\s*\d*\s*周|^周[一二三四五六日天]$/.test(line)) throw new Error(`structure leaked into the prose: ${line}`)
     if (line.includes('值班员')) throw new Error(`a duty cell leaked into the prose: ${line}`)
@@ -333,7 +332,7 @@ check('the sheet prose is reported, and the grid columns are not mistaken for it
 
 check('a matrix entry carries the duty text as its note', () => {
   const row = proseParsed.rows[0]
-  if (typeof row.notes !== 'string' || !row.notes.includes('点名时间')) {
+  if (typeof row.notes !== 'string' || !row.notes.includes('集合时间')) {
     throw new Error(`note did not carry the sheet prose: ${JSON.stringify(row.notes)}`)
   }
   return row.notes
@@ -342,10 +341,10 @@ check('a matrix entry carries the duty text as its note', () => {
 check('an explicit note wins over the sheet prose', () => {
   const result = runPython(join(root, 'lib', 'parse-xlsx.py'), [
     PROSE_ROSTER,
-    JSON.stringify({ note: '按点名册点名，核实后同步到在线文档。', weekOneMonday: '2026-08-31' }),
+    JSON.stringify({ note: '按签到表签到，核实后同步到在线文档。', weekOneMonday: '2026-08-31' }),
   ])
   const withNote = JSON.parse(result.stdout)
-  if (withNote.note !== '按点名册点名，核实后同步到在线文档。') throw new Error(`note was ${JSON.stringify(withNote.note)}`)
+  if (withNote.note !== '按签到表签到，核实后同步到在线文档。') throw new Error(`note was ${JSON.stringify(withNote.note)}`)
   if (withNote.rows[0].notes !== withNote.note) throw new Error('records did not take the explicit note')
   return withNote.note
 })
@@ -355,10 +354,10 @@ check('the time rule may come from the sheet prose itself', () => {
   // sheet's own wording: the window still lands, because the prose is read.
   const result = runPython(join(root, 'lib', 'parse-xlsx.py'), [
     PROSE_ROSTER,
-    JSON.stringify({ timeRules: [{ match: ['晚自习'], start: '19:30', end: '20:50' }], weekOneMonday: '2026-08-31' }),
+    JSON.stringify({ timeRules: [{ match: ['晚间活动'], start: '19:00', end: '20:20' }], weekOneMonday: '2026-08-31' }),
   ])
   const parsed = JSON.parse(result.stdout)
-  if (parsed.rows[0].start !== '19:30' || parsed.rows[0].end !== '20:50') {
+  if (parsed.rows[0].start !== '19:00' || parsed.rows[0].end !== '20:20') {
     throw new Error(`prose did not supply the time: ${parsed.rows[0].start}-${parsed.rows[0].end}`)
   }
   return `${parsed.rows[0].start}-${parsed.rows[0].end}`
@@ -366,18 +365,17 @@ check('the time rule may come from the sheet prose itself', () => {
 
 check('a window that contradicts the sheet it was pointed at is reported', () => {
   // The rule's keyword matches (so this file is *given* a window), but the sheet
-  // itself states a different clock: 07:00–07:30 on a sheet that says 19:30/20:50
-  // is the "study-hall roll call announced as a morning check-in" shape.
+  // itself states a different clock: 08:00–08:30 on a sheet that says 19:00/20:20.
   const result = runPython(join(root, 'lib', 'parse-xlsx.py'), [
     PROSE_ROSTER,
     JSON.stringify({
       subject: '示例值班甲',
-      timeRules: [{ match: ['教室'], start: '07:00', end: '07:30' }],
+      timeRules: [{ match: ['场地'], start: '08:00', end: '08:30' }],
       weekOneMonday: '2026-08-31',
     }),
   ])
   const parsed = JSON.parse(result.stdout)
-  const warning = (parsed.warnings || []).find((line) => line.includes('07:00') && line.includes('19:30'))
+  const warning = (parsed.warnings || []).find((line) => line.includes('08:00') && line.includes('19:00'))
   if (warning === undefined) throw new Error(`no mismatch warning; warnings were ${JSON.stringify(parsed.warnings)}`)
   return warning
 })

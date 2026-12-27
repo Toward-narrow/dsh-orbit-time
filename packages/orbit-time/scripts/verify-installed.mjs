@@ -282,10 +282,13 @@ check('hover quick-complete and the timetable overlay fix are in the installed h
     ['data-quick-done', 'the timeline marker is a completion button'],
     ['ot-ev-check', 'the timeline row draws a hover check at the rail node'],
     ['isCourseItem', 'the grid filters real course rows by origin, not by course name'],
-    ['MINI_CAPSULE_WIDTH_MAX', 'the resting capsule has a content-fit ceiling'],
+    ['MINI_CAPSULE_WIDTH_MIN = 384', 'the resting capsule has a wide 384 px floor'],
+    ['MINI_CAPSULE_WIDTH_MAX = 448', 'the resting capsule has a content-fit ceiling up to 448 px'],
+    ['migrateFromWidth', 'an old narrow position is re-centred for the wider capsule'],
     ["width: 'fit-content'", 'the capsule width is driven by its content, not a fixed number'],
-    ['grid-template-columns: 30px 30px minmax(0, 1fr) auto', 'the resting capsule has a 30 px ring grid'],
-    ['padding: 8px 8px 8px 6px', 'the resting capsule uses 8 px vertical padding'],
+    ['grid-template-columns: 30px 44px minmax(0, 1fr) auto', 'the resting capsule has a 44 px ring grid'],
+    ['padding: 7px 8px 7px 6px', 'the resting capsule keeps its 60 px row-less tier at 7 px padding'],
+    ['padding-top: 5px', 'the agenda tier tightens padding so its height is unchanged'],
     ['padding: 2px 3px 2px 2px', 'the resting rail rows are compressed to 18.3 px'],
   ]
   const missing = hostNeeded
@@ -293,7 +296,7 @@ check('hover quick-complete and the timetable overlay fix are in the installed h
     .map(([, label]) => `host: ${label}`)
     .concat(clientNeeded.filter(([needle]) => !client.includes(needle)).map(([, label]) => `client: ${label}`))
   if (missing.length > 0) throw new Error(`missing: ${missing.join('; ')}`)
-  return `${hostNeeded.length + clientNeeded.length} markers; slim content-fit 260–288 capsule + hover 完成 + timeline check`
+  return `${hostNeeded.length + clientNeeded.length} markers; wide content-fit 384–448 capsule + hover 完成 + timeline check`
 })
 
 check('both halves are newer than the last build', () => {

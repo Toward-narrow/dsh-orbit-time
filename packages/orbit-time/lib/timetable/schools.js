@@ -17,10 +17,10 @@
 /**
  * The built-in presets.
  *
- * 示例大学 is the one we could verify against a real logged-in page. The fields
- * mirror the site's own timetable form (`cj0701id` / `xnxq01id` / `sfFD` /
- * `wkbkc` / `zc`) rather than the minimal body that merely happened to work, so
- * the response is the same rendering the page itself asks for.
+ * 示例大学 is a synthetic demo preset. Its fields mirror the common 强智-style
+ * timetable form (`cj0701id` / `xnxq01id` / `sfFD` / `wkbkc` / `zc`) so the demo
+ * exercises the same request shape a real deployment asks for. It points only at
+ * placeholder hosts and carries no real school account or timetable.
  */
 export const BUILTIN_SCHOOLS = [
   {
@@ -43,12 +43,11 @@ export const BUILTIN_SCHOOLS = [
     /**
      * The SSO recipe for direct login ("记住账号 + 一键更新").
      *
-     * Verified shape from the campus CAS: the login page carries an `execution`
-     * token, the password is RSA-PKCS#1 encrypted with the key at
-     * `/jwt/publicKey` and prefixed with `__RSA__`, and a successful POST answers
-     * with `successRedirectUrl`. Then the 教务 SSO endpoint hands out JSESSIONID.
-     * Only the `cas-rsa` strategy is implemented; an adapter without a `login`
-     * block keeps the manual-window path.
+     * Demo CAS recipe: the login page carries an `execution` token, the password
+     * is RSA-PKCS#1 encrypted with the key at `/jwt/publicKey` and prefixed with
+     * `__RSA__`, and a successful POST answers with `successRedirectUrl`. Then
+     * the SSO endpoint hands out JSESSIONID. Only the `cas-rsa` strategy is
+     * implemented; an adapter without a `login` block keeps the manual-window path.
      */
     login: {
       strategy: 'cas-rsa',

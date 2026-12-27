@@ -16,15 +16,15 @@
               subject: 示例值班
               timeRules:
                 - match: [示例值班]
-                  start: '19:30'
-                  end: '20:50'
+                  start: '19:00'
+                  end: '20:20'
           timeRules:
             - match: [示例早班, 打卡]
-              start: '07:00'
-              end: '07:30'
-            - match: [示例晚班, 晚自习]
-              start: '19:30'
-              end: '20:50'
+              start: '08:00'
+              end: '08:30'
+            - match: [示例晚班, 晚间活动]
+              start: '19:00'
+              end: '20:20'
         reminders:
           offsetsMinutes: [30, 10, 5, 0]
           quietHours:

@@ -541,10 +541,10 @@ const ICS = [
   'SUMMARY:示例课程二',
   'LOCATION:A201',
   'DESCRIPTION:教师：张三\\n教学班：01班',
-  'DTSTART;TZID=Asia/Shanghai:20260907T081000',
-  'DTEND;TZID=Asia/Shanghai:20260907T094500',
+  'DTSTART;TZID=Asia/Shanghai:20260907T080000',
+  'DTEND;TZID=Asia/Shanghai:20260907T094000',
   'RRULE:FREQ=WEEKLY;BYDAY=MO,WE;UNTIL=20260930T235959Z',
-  'EXDATE;TZID=Asia/Shanghai:20260914T081000',
+  'EXDATE;TZID=Asia/Shanghai:20260914T080000',
   'END:VEVENT',
   'BEGIN:VEVENT',
   'UID:report-1',
@@ -556,22 +556,22 @@ const ICS = [
   'UID:la-1',
   'SUMMARY:示例课程九',
   'LOCATION:A3-101',
-  'DTSTART;TZID=Asia/Shanghai:20260908T162500',
-  'DTEND;TZID=Asia/Shanghai:20260908T180000',
+  'DTSTART;TZID=Asia/Shanghai:20260908T155000',
+  'DTEND;TZID=Asia/Shanghai:20260908T173000',
   'END:VEVENT',
   'BEGIN:VEVENT',
   'UID:la-2',
   'SUMMARY:示例课程九',
   'LOCATION:A3-101',
-  'DTSTART;TZID=Asia/Shanghai:20260915T162500',
-  'DTEND;TZID=Asia/Shanghai:20260915T180000',
+  'DTSTART;TZID=Asia/Shanghai:20260915T155000',
+  'DTEND;TZID=Asia/Shanghai:20260915T173000',
   'END:VEVENT',
   'BEGIN:VEVENT',
   'UID:pe-1',
   'SUMMARY:体育',
   'LOCATION:示例区运动场',
-  'DTSTART;TZID=Asia/Shanghai:20260911T191000',
-  'DTEND;TZID=Asia/Shanghai:20260911T204500',
+  'DTSTART;TZID=Asia/Shanghai:20260911T190000',
+  'DTEND;TZID=Asia/Shanghai:20260911T204000',
   'RRULE:FREQ=WEEKLY;BYDAY=FR;COUNT=4',
   'END:VEVENT',
   'BEGIN:VEVENT',
@@ -604,7 +604,7 @@ check('ICS：RRULE BYDAY=MO,WE + UNTIL，按真实周次展开', () => {
   const wednesday = courseOf(plan, '示例课程二', 3)
   assertDeep(monday.weeks, [1, 3, 4], '周一（第 2 周被 EXDATE 排除）')
   assertDeep(wednesday.weeks, [1, 2, 3, 4], '周三')
-  assertDeep(monday.sections, [1, 2], '节次由 08:10-09:45 匹配')
+  assertDeep(monday.sections, [1, 2], '节次由 08:00-09:40 匹配')
   assertEqual(monday.teacher, '张三', '教师从 DESCRIPTION 读')
   assertEqual(monday.location, 'A201', '地点')
   return `周一 ${monday.weeks.join('/')} · 周三 ${wednesday.weeks.join('/')}`
@@ -631,7 +631,7 @@ check('ICS：同一门课（SUMMARY+LOCATION+星期）的多个 VEVENT 合并', 
   const linear = coursesNamed(plan, '示例课程九')
   assertEqual(linear.length, 1, '合并后只剩一门')
   assertDeep(linear[0].weeks, [1, 2], '两周合并')
-  assertDeep(linear[0].sections, [7, 8], '16:25-18:00 匹配第 7、8 节')
+  assertDeep(linear[0].sections, [7, 8], '15:50-17:30 匹配第 7、8 节')
   assertEqual(linear[0].weekday, 2, '星期')
   return `${linear[0].name} ${linear[0].weeks.join('/')} 周`
 })
@@ -640,7 +640,7 @@ check('ICS：COUNT 限制次数，折行 SUMMARY 也能拼回', () => {
   const plan = need(ics, 'ICS plan')
   const sport = courseOf(plan, '体育', 5)
   assertDeep(sport.weeks, [1, 2, 3, 4], 'COUNT=4')
-  assertDeep(sport.sections, [9, 10], '19:10-20:45 匹配第 9、10 节')
+  assertDeep(sport.sections, [9, 10], '19:00-20:40 匹配第 9、10 节')
   assertEqual(sport.location, '示例区运动场', '地点')
   const physics = courseOf(plan, '示例课程四', 4)
   assertEqual(physics.name, '示例课程四', '折行拼回')
@@ -919,7 +919,7 @@ check('normalisePlan：空周次按 1..totalWeeks 补上并给 warning', () => {
 check('normalisePlan：periods 缺口补齐（1..maxSection，45 分钟）', () => {
   const plan = normalisePlan({
     courses: [{ name: 'X', weekday: 1, sections: [4], weeks: [1] }],
-    periods: [{ index: 1, label: '第1节', start: '08:10', end: '08:55' }],
+  periods: [{ index: 1, label: '第1节', start: '08:00', end: '08:45' }],
   }, { now: NOW })
   assertEqual(plan.periods.length, 4, '补到第 4 节')
   assertDeep(plan.periods.map((period) => period.index), [1, 2, 3, 4], 'index 连续')
@@ -1156,7 +1156,7 @@ check('defaultPeriods：12 节、HH:MM、时间递增', () => {
   }
   const fresh = defaultPeriods()
   fresh[0].start = '00:00'
-  assertEqual(defaultPeriods()[0].start, '08:10', '每次返回新副本')
+  assertEqual(defaultPeriods()[0].start, '08:00', '每次返回新副本')
   return `${periods[0].start} … ${periods[11].end}`
 })
 

@@ -47,7 +47,7 @@ Orbit Time 以前的输入是「一张表 / 一份通知 / 一个截止时间页
     totalWeeks: 18,
   },
   periods: [
-    { index: 1, label: '第1节', start: '08:10', end: '08:55' },
+    { index: 1, label: '第1节', start: '08:00', end: '08:45' },
     // …
   ],
   courses: [ /* 1.1 */ ],
@@ -68,8 +68,8 @@ Orbit Time 以前的输入是「一张表 / 一份通知 / 一个截止时间页
 {
   id: 'cs_<hash>',                 // 稳定 id：course.id + date + start
   date: '2026-12-08',
-  start: '08:10',
-  end: '09:45',                    // 第 1–2 节的起止
+  start: '08:00',
+  end: '09:40',                    // 第 1–2 节的起止
   timeShape: 'span',
   title: '示例课程二',
   course: '示例课程二',
@@ -111,7 +111,7 @@ export function parseTimetableText(text, options)
 export function parseTimetableIcs(text, options)
 export function parseTimetableJson(value, options)
 export function normalisePlan(raw, options)      // 统一收口：排序、去重、校验
-export function defaultPeriods()                  // 内置节次时间（内置口径为主）
+export function defaultPeriods()                  // 内置合成演示节次时间
 export function courseIdOf(course)
 export function guessWeekOneMonday(text, now)     // 'YYYY-MM-DD' | ''
 export function parseWeeks(text)                  // { weeks: number[], parity: 'all'|'odd'|'even' }
@@ -133,7 +133,7 @@ export function parseSections(text)               // number[]
     weekOneMondaySource: 'options' | 'page' | 'ics' | 'ai' | 'none',
     totalWeeks: 18,
   },
-  periods: [{ index: 1, label: '第1节', start: '08:10', end: '08:55' }],
+  periods: [{ index: 1, label: '第1节', start: '08:00', end: '08:45' }],
   courses: [{ id, name, teacher, location, weekday, sections, weeks, parity, color, notes }],
   warnings: ['…'],
   skipped: [{ reason: '没有课程名', sample: '…' }],
@@ -403,9 +403,9 @@ HTML 解析器要自己写（不引第三方依赖）：一个小型标签树 + 
 - 浏览器抓取时，**第一周周一从「另一个页面」反推**：课表片段本身没有周次标记，正方/强智把
   「教学第15周」画在同窗口的主框架里，`analyzeCapture` 逐页找标记（不能把多页文字拼起来——
   课表页自己那份「第1周…第30周」下拉会把标记淹掉），命中后作为 `options.weekOneMonday` 传给解析。
-- 内置节次时间改为示例大学 2026 口径（08:10 / 09:00 / 10:15 / 11:05 / 14:30 / 15:20 / 16:25 /
-  17:15 / 19:10 / 20:00 / 20:50 / 21:40）；真实页面上一个 `HH:MM` 都没有，所以这是兜底，
-  确认卡可改。
+- 内置节次时间是合成的演示口径（08:00 / 08:55 / 10:00 / 10:55 / 14:00 / 14:55 / 16:00 /
+  16:55 / 19:00 / 19:55 / 20:50 / 21:45），不对应任何真实学校的作息；抓取页面通常没有
+  `HH:MM`，所以这是兜底，确认卡可改。
 
 ## 8. 测试现状
 
@@ -417,4 +417,3 @@ HTML 解析器要自己写（不引第三方依赖）：一个小型标签树 + 
 
 §5 是设计时定下的覆盖分工，上面的数量是落地后实测（`node scripts/test-timetable.mjs`、
 `node scripts/test-timetable-host.mjs`、`node scripts/smoke-client.mjs` 的输出）。
-
